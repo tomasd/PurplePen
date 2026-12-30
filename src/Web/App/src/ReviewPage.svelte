@@ -7,6 +7,7 @@
   import VersionForm from './VersionForm.svelte';
   import { makeLink, openReview } from './lib/api.js';
   import { anchorLabel, compareCourses, controlLabel, fingerprint, locate, sharedWith } from './lib/courses.js';
+  import { formatKm, formatMeters } from './lib/format.js';
   import { approvalState, buildReview, waitsFor } from './lib/review.js';
   import { getAuthor, removeMyReview, setAuthor } from './lib/storage.js';
   import { uploadVersion } from './lib/upload.js';
@@ -66,12 +67,11 @@
     }
     if (anchor.kind === 'leg') {
       const leg = course.legs.find(item => item.from === anchor.from && item.to === anchor.to);
-      return leg && { title: anchorLabel(anchor, course), detail: `Vzdušnou čiarou ${leg.length} m`, shared: sharedWith(anchor, course, courses) };
+      return leg && { title: anchorLabel(anchor, course), detail: `Vzdušnou čiarou ${formatMeters(leg.length)}`, shared: sharedWith(anchor, course, courses) };
     }
     return { title: `Celá trať ${course.name}`, detail: '', shared: [] };
   });
 
-  const km = meters => (meters / 1000).toLocaleString('sk', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const openCount = item => log.comments.filter(comment => comment.anchor.course === item.id && comment.state !== 'closed').length;
 
   // What has to be done about a course, in one word.
@@ -101,7 +101,7 @@
       if (result.entries.length > 0) entries = all;
       if (added.length > 0) contents = [...contents, ...added];
       if (!courses.some(item => item.id === courseId)) {
-        if (courseId !== null) actionError = 'Trať, ktorá bola otvorená, v novej verzii nie je.';
+        if (courseId !== null) actionError = 'Trať, ktorá bola otvorená, v\u00a0novej verzii nie je.';
         chooseCourse(courses[0]?.id ?? null);
       }
     })().finally(() => { refreshing = undefined; });
@@ -244,8 +244,8 @@
 {:else}
   <div class="app">
     <header class="toolbar cluster">
-      <b>{current.title}</b>
-      <span class="text-quiet">{isSetter ? 'Staviteľ' : 'Rozhodca'}, verzia {contents.length}</span>
+      <b class="text-title">{current.title}</b>
+      <span class="text-quiet text-meta">{isSetter ? 'Staviteľ' : 'Rozhodca'}, verzia {contents.length}</span>
       <nav class="tabs" aria-label="Zobrazenie">
         <button aria-current={view === 'map' ? 'page' : null} onclick={() => view = 'map'}>Mapa</button>
         <button aria-current={view === 'plan' ? 'page' : null} onclick={() => view = 'plan'}>Plán</button>
@@ -272,7 +272,7 @@
             {const { text: statusText, tone } = $derived(status(item))}
             <button aria-current={item.id === course.id} onclick={() => chooseCourse(item.id)}>
               <b>{item.name}</b><span data-tone="attention">{openCount(item) || ''}</span>
-              <small class="text-quiet">{km(item.length)} km{item.climb ? `, ${item.climb} m` : ''}</small>
+              <small class="text-quiet">{formatKm(item.length)}&nbsp;km{item.climb ? `, ${formatMeters(item.climb)}` : ''}</small>
               <small data-tone={tone}>{statusText}</small>
             </button>
           {/each}
@@ -282,13 +282,13 @@
         <h2 class="wide-only">Verzie</h2>
         <section class="wide-only stack">
           {#each log.versions.toReversed() as version (version.number)}
-            <div><b>{version.number}.</b> {new Date(version.at).toLocaleString('sk', { dateStyle: 'short', timeStyle: 'short' })}
-              {#if version.note}<p class="text-quiet">{version.note}</p>{/if}</div>
+            <div><b>{version.number}.</b> <span class="numeric">{new Date(version.at).toLocaleString('sk', { dateStyle: 'short', timeStyle: 'short' })}</span>
+              {#if version.note}<p class="text-quiet text-meta">{version.note}</p>{/if}</div>
           {/each}
         </section>
         {#if isSetter}
           <section class="wide-only stack">
-            <button class="text-button" onclick={replaceLink}>Zrušiť odkaz rozhodcu a vytvoriť nový</button>
+            <button class="text-button" onclick={replaceLink}>Zrušiť odkaz rozhodcu a&nbsp;vytvoriť nový</button>
             <button class="text-button" onclick={removeReview}>Zmazať zo servera</button>
           </section>
         {/if}
@@ -304,7 +304,7 @@
           <section class="stack">
             {#if selection.control?.symbols}<ControlDescription control={selection.control} symbols={current.symbols} />{/if}
             {#if selection.detail}<p>{selection.detail}</p>{/if}
-            {#if selection.shared.length}<p class="text-quiet">Rovnako aj: {selection.shared.join(', ')}</p>{/if}
+            {#if selection.shared.length}<p class="text-quiet text-meta">Rovnako aj: {selection.shared.join(', ')}</p>{/if}
             <wa-textarea class="label-hidden" label="Nová pripomienka" placeholder="Pripomienka" rows="3" maxlength="4000" {@attach focus} value={text} oninput={e => text = e.currentTarget.value}></wa-textarea>
             <div class="cluster">
               <wa-button variant="brand" size="s" disabled={!text.trim() || !author.trim() || busy} onclick={addComment}>Pridať pripomienku</wa-button>
@@ -319,7 +319,7 @@
           <section class="changes stack">
             {#if changes.newMap}<p>Zmenila sa mapa.</p>{/if}
             {#if changes.isNew}<p>Nová trať.</p>{/if}
-            {#each changes.moved as { control, meters } (control.id)}<p>{controlLabel(control)} posunutá o {meters} m</p>{/each}
+            {#each changes.moved as { control, meters } (control.id)}<p>{controlLabel(control)} posunutá o&nbsp;{formatMeters(meters)}</p>{/each}
             {#each changes.added as control (control.id)}<p>{controlLabel(control)} pridaná</p>{/each}
             {#each changes.removed as control (control.id)}<p>{controlLabel(control)} odstránená</p>{/each}
             {#if changes.newObjects}<p>Zmenené zakázané oblasti, priechody alebo iné značky</p>{/if}
@@ -330,12 +330,12 @@
         {/if}
 
         <h2>Pripomienky na {course.name} ({courseComments.length})</h2>
-        {#if !visibleComments.length}<section class="text-quiet">{courseComments.length ? 'Všetky sú uzavreté.' : 'Klikni na kontrolu alebo úsek na mape a napíš, čo treba zmeniť.'}</section>{/if}
+        {#if !visibleComments.length}<section class="text-quiet">{courseComments.length ? 'Všetky sú uzavreté.' : 'Klikni na kontrolu alebo úsek na mape a\u00a0napíš, čo treba zmeniť.'}</section>{/if}
         {#each visibleComments as comment (comment.id)}
           <CommentThread {comment} {course} {role} {busy} hasAuthor={!!author.trim()} active={comment.id === activeComment} {save} onshow={() => showComment(comment.id, true)} />
         {/each}
         <section class="cluster">
-          <button class="text-button" onclick={() => select({ kind: 'course' })}>Pripomienka k celej trati</button>
+          <button class="text-button" onclick={() => select({ kind: 'course' })}>Pripomienka k&nbsp;celej trati</button>
           {#if courseComments.some(comment => comment.state === 'closed')}
             <wa-checkbox size="s" checked={showClosed} onchange={e => showClosed = e.currentTarget.checked}>Ukázať uzavreté</wa-checkbox>
           {/if}
@@ -368,7 +368,7 @@
     onwa-hide={event => { if (uploading) event.preventDefault(); else addingVersion = false; }}>
     {#if addingVersion}
       <div class="stack" style="--gap: var(--wa-space-m)">
-        <p class="text-quiet">Pripomienky zostanú na svojich kontrolách. Použi ten istý súbor .ppen, v ktorom si trate upravil.</p>
+        <p class="text-quiet">Pripomienky zostanú na svojich kontrolách. Použi ten istý súbor .ppen, v&nbsp;ktorom si trate upravil.</p>
         <VersionForm askNote previous={current} submitLabel="Nahrať verziu {contents.length + 1}" onsubmit={addVersion} bind:uploading />
       </div>
     {/if}

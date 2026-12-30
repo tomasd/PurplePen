@@ -1,10 +1,40 @@
-/* Design tokens. The first part changes tokens of Web Awesome, which its components and our CSS share.
-   The second part adds what Web Awesome doesn't have. Other files don't contain colors of their own. */
+/* Design tokens, in three parts: typography, other tokens of Web Awesome that we change, and what Web Awesome doesn't have.
+   Other files don't contain colors, font sizes, weights or line heights of their own. */
+
+/* Typography. Sizes and weights are tokens of Web Awesome, so its components follow them. Our CSS uses only the roles below them,
+   each of which is a value for "font". Line heights are multiples of 4px at the usual size, see "Typography" in the README. */
+:root {
+  /* The font of Purple Pen's maps and descriptions. All of its digits have the same width. */
+  --wa-font-family-body: "Roboto Variable", Roboto, system-ui, sans-serif;
+
+  --wa-font-size-xs: 0.75rem;
+  --wa-font-size-s: 0.8125rem;
+  --wa-font-size-m: 0.875rem;
+  --wa-font-size-l: 1rem;
+  --wa-font-size-xl: 1.5rem;
+
+  --wa-font-weight-normal: 400;
+  --wa-font-weight-semibold: 500;
+  --wa-font-weight-bold: 600;
+  --wa-line-height-normal: calc(20 / 14);
+
+  --type-page-title: var(--wa-font-weight-bold) var(--wa-font-size-xl) / calc(28 / 24) var(--wa-font-family-body);
+  --type-title: var(--wa-font-weight-bold) var(--wa-font-size-l) / calc(20 / 16) var(--wa-font-family-body);
+  --type-heading: var(--wa-font-weight-bold) var(--wa-font-size-m) / calc(20 / 14) var(--wa-font-family-body);
+  --type-body: var(--wa-font-weight-normal) var(--wa-font-size-m) / calc(20 / 14) var(--wa-font-family-body);
+  --type-table: var(--wa-font-weight-normal) var(--wa-font-size-s) / calc(20 / 13) var(--wa-font-family-body);
+  --type-column: var(--wa-font-weight-bold) var(--wa-font-size-xs) / calc(16 / 12) var(--wa-font-family-body);
+  --type-meta: var(--wa-font-weight-normal) var(--wa-font-size-xs) / calc(16 / 12) var(--wa-font-family-body);
+  /* Numbers on the map keep the size that the course has there. */
+  --type-map-family: "Roboto Variable", Roboto, Arial, sans-serif;
+
+  /* The longest line that is comfortable to read. */
+  --size-line: 65ch;
+}
+
+/* Other tokens of Web Awesome, and our own. */
 :root {
   /* A dense desktop tool: small text, low controls, nearly square corners, no shadows on panels. */
-  --wa-font-family-body: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --wa-font-size-scale: 0.8125;
-  --wa-line-height-normal: 1.4;
   --wa-border-radius-scale: 0.4;
   --wa-form-control-padding-block: 0.4em;
   --wa-form-control-padding-inline: 0.7em;
@@ -38,7 +68,11 @@
 /* Fingers need larger controls. */
 @media (pointer: coarse) {
   :root {
-    --wa-font-size-scale: 0.875;
+    /* Safari zooms the page when a field with text smaller than 16px gets the focus. */
+    --wa-font-size-xs: 0.8125rem;
+    --wa-font-size-s: 0.875rem;
+    --wa-font-size-m: 1rem;
+    --wa-font-size-l: 1.125rem;
     --wa-form-control-padding-block: 0.65em;
   }
 }

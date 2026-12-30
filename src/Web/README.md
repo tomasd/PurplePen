@@ -32,6 +32,26 @@ The page uses [Web Awesome](https://webawesome.com) components, [CUBE CSS](https
 A component of Web Awesome is imported in `ui.js` before it is used. `wa-icon` needs an icon library of our own, because the page may not
 load anything from other servers.
 
+### Typography
+
+The font is Roboto, the one that Purple Pen uses on maps and in descriptions. It is served with the page (`css/fonts.css`, Latin letters
+with those of Central Europe). `css/tokens.css` has a scale of five sizes and three weights, and Web Awesome uses the same ones.
+Our CSS doesn't use them directly. It uses a role, which sets size, weight and line height together:
+
+| Role | Size / line, weight | Used for |
+| --- | --- | --- |
+| `--type-page-title` | 24 / 28, 600 | `h1` |
+| `--type-title` | 16 / 20, 600 | name of the race (`.text-title`) |
+| `--type-heading` | 14 / 20, 600 | `h2`, headings of panels |
+| `--type-body` | 14 / 20, 400 | everything else |
+| `--type-table` | 13 / 20, 400 | cells of tables |
+| `--type-column` | 12 / 16, 600 | headings of columns |
+| `--type-meta` | 12 / 16, 400 | dates, versions, facts next to a name (`small`, `.text-meta`) |
+
+On a touch screen the same roles are larger, except the page title, and body text is 16px. Sizes are in `rem`, so they follow the setting of the browser.
+Paragraphs are at most `--size-line` wide. Numbers in tables are aligned to the end with `.numeric`. Numbers with units are written by
+`lib/format.js`, and one-letter Slovak words are followed by a non-breaking space.
+
 ## Plan
 
 One table of all courses, with a target time and the pace of the winner in this terrain. Together they give the length to aim for

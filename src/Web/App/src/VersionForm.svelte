@@ -20,7 +20,7 @@
     try {
       event = await openEventFile(file);
       if (event.mapType === 'PDF' || event.mapType === 'None') {
-        error = event.mapType === 'PDF' ? 'Mapa v PDF sa v prehliadači zatiaľ nedá použiť. Funguje OCAD, OpenOrienteering Mapper a obrázok.'
+        error = event.mapType === 'PDF' ? 'Mapa v\u00a0PDF sa v\u00a0prehliadači zatiaľ nedá použiť. Funguje OCAD, OpenOrienteering Mapper a\u00a0obrázok.'
           : 'Preteky nemajú mapu.';
         event = null;
       }

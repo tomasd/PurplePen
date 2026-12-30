@@ -2,11 +2,11 @@
   // All courses in one table, with target times. The course setter changes them, the controller only reads them.
   import PlanCell from './PlanCell.svelte';
   import { controlLabel } from './lib/courses.js';
+  import { formatKm } from './lib/format.js';
   import { courseFacts, estimate, formatPace, FORMATS, missesTarget, neededPace, parsePace, parseTarget, plannedLength } from './lib/plan.js';
 
   let { courses, plan, isSetter, status, save, onshow } = $props();
 
-  const km = (meters, digits = 1) => (meters / 1000).toLocaleString('sk', { minimumFractionDigits: digits, maximumFractionDigits: digits });
   const NOTE = { short: 'kratšia než cieľ', long: 'dlhšia než cieľ' };
 
   const rows = $derived(courses.map(course => {
@@ -43,7 +43,7 @@
   <wa-radio-group orientation="horizontal" size="s" class="label-hidden" label="Typ preteku" value={plan.format} disabled={!isSetter} onchange={chooseFormat}>
     {#each Object.entries(FORMATS) as [value, name] (value)}<wa-radio appearance="button" {value}>{name}</wa-radio>{/each}
   </wa-radio-group>
-  <span class="text-quiet">Čas aj tempo patria víťazovi. Tempo je odhad pre tento terén vrátane bežného stúpania.</span>
+  <span class="text-quiet text-meta">Čas aj tempo patria víťazovi. Tempo je odhad pre tento terén vrátane bežného stúpania.</span>
   {#if missing}<span class="push-end" data-tone="attention">Mimo cieľa: {missing}</span>{/if}
 </div>
 
@@ -53,7 +53,7 @@
       <tr>
         <th>Trať</th>
         <th class="numeric">Cieľ, min</th>
-        <th class="numeric">Tempo v teréne, min/km</th>
+        <th class="numeric">Tempo v&nbsp;teréne, min/km</th>
         <th class="numeric">Plánovaná dĺžka, km</th>
         <th class="numeric">Dĺžka trate, km</th>
         <th class="numeric">Odhad času, min</th>
@@ -76,8 +76,8 @@
           <th><button class="text-button text-strong" onclick={() => onshow(course.id)}>{course.name}</button></th>
           {@render editable(course, 'target', 'Cieľ v minútach', target, String, parseTarget, 'numeric')}
           {@render editable(course, 'pace', 'Tempo v teréne na kilometer', pace, formatPace, parsePace, 'text')}
-          <td class="numeric">{planned ? km(planned) : '–'}</td>
-          <td class="numeric">{course.length ? km(course.length) : '–'}</td>
+          <td class="numeric">{planned ? formatKm(planned) : '–'}</td>
+          <td class="numeric">{course.length ? formatKm(course.length) : '–'}</td>
           <td class="numeric" data-tone={miss && 'attention'}>
             {#if range}{range.low} až {range.high}
             {:else if needed}<span class="text-quiet">treba {formatPace(needed)}/km</span>
@@ -89,7 +89,7 @@
             <td class="numeric">
               {#if longest}
                 <span class="text-quiet">{legLabel(course, longest)}</span>
-                <button class="text-button" aria-label="Ukázať najdlhší úsek trate {course.name}" onclick={() => onshow(course.id, { kind: 'leg', from: longest.from, to: longest.to })}>{km(longest.length)}</button>
+                <button class="text-button" aria-label="Ukázať najdlhší úsek trate {course.name}" onclick={() => onshow(course.id, { kind: 'leg', from: longest.from, to: longest.to })}>{formatKm(longest.length)}</button>
               {:else}–{/if}
             </td>
           {:else}

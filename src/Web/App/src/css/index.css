@@ -5,6 +5,7 @@
 
 @import url('@awesome.me/webawesome/dist/styles/themes/default.css');
 @import url('@awesome.me/webawesome/dist/styles/color/variants.css');
+@import url('./fonts.css');
 @import url('./tokens.css') layer(wa-theme-overrides);
 @import url('./global.css') layer(global);
 @import url('./composition.css') layer(composition);

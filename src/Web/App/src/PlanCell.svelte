@@ -34,7 +34,7 @@
     saving--;
     if (edit !== edits) return;
     if (saved) draft = null;
-    else problem = 'Hodnota nie je uložená. Klikni do nej a skús to znova.';
+    else problem = 'Hodnota nie je uložená. Klikni do nej a skús to znova.';
   }
 
   // Enter goes down the column, as in a spreadsheet. Escape returns the saved value.

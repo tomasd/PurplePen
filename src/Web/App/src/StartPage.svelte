@@ -30,15 +30,15 @@
 <main class="center stack" style="--gap: var(--wa-space-m)">
   <header class="stack">
     <h1>Review tratí</h1>
-    <p>Nahraj trate, pošli rozhodcovi odkaz a pripomienky rieš priamo na mape.</p>
+    <p>Nahraj trate, pošli rozhodcovi odkaz a&nbsp;pripomienky rieš priamo na mape.</p>
   </header>
-  {#if badLink}<wa-callout class="error" variant="danger" size="s" role="alert">Odkaz nie je celý. Skopíruj ho znova aj s časťou za znakom #.</wa-callout>{/if}
+  {#if badLink}<wa-callout class="error" variant="danger" size="s" role="alert">Odkaz nie je celý. Skopíruj ho znova aj s&nbsp;časťou za znakom #.</wa-callout>{/if}
 
   {#if reviews.length > 0}
     <section class="box stack">
       <h2>Moje preteky</h2>
       {#each reviews as review (review.id)}
-        <div class="cluster"><a href={review.url}>{review.title}</a><span class="text-quiet push-end">{new Date(review.at).toLocaleDateString('sk')}</span></div>
+        <div class="cluster"><a href={review.url}>{review.title}</a><span class="text-quiet text-meta push-end">{new Date(review.at).toLocaleDateString('sk')}</span></div>
       {/each}
     </section>
   {/if}
@@ -50,9 +50,9 @@
     {#if consent && author.trim()}
       <VersionForm submitLabel="Vytvoriť review" onsubmit={create} bind:uploading />
     {:else}
-      <p class="text-quiet">Najprv vyplň meno a potvrď súhlas, potom vyberieš súbory.</p>
+      <p class="text-quiet">Najprv vyplň meno a&nbsp;potvrď súhlas, potom vyberieš súbory.</p>
     {/if}
   </section>
 
-  <p class="text-quiet">Trate aj obrázok mapy sa zašifrujú v tomto prehliadači. Súbor mapy ani .ppen sa nikam neposiela. Prečíta ich len ten, kto má odkaz.</p>
+  <p class="text-quiet">Trate aj obrázok mapy sa zašifrujú v&nbsp;tomto prehliadači. Súbor mapy ani .ppen sa nikam neposiela. Prečíta ich len ten, kto má odkaz.</p>
 </main>
