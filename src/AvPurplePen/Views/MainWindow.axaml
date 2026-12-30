@@ -508,6 +508,8 @@
                     <NativeMenuItem Header="{resx:Localize MainFrame_helpTranslatedMenu_Text}"
                                     IsVisible="{Binding IsVisibleTranslatedWebSite}"
                                     Command="{Binding HelpTranslatedCommand}"/>
+                    <NativeMenuItem Header="{resx:Localize MainFrame_connectToAIMenu_Text}"
+                                    Command="{Binding OpenConnectToAIWebSiteCommand}"/>
                     <NativeMenuItemSeparator/>
                     <NativeMenuItem Header="{resx:Localize MainFrame_mainWebSiteToolMenu_Text}"
                                     Command="{Binding OpenMainWebSiteCommand}"/>

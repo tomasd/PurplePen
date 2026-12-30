@@ -2142,6 +2142,9 @@
   <data name="MainFrame_supportWebSiteMenu_Text" xml:space="preserve">
     <value>_Support/Bug Reporting</value>
   </data>
+  <data name="MainFrame_connectToAIMenu_Text" xml:space="preserve">
+    <value>_Connect to AI (Claude)</value>
+  </data>
   <data name="MainFrame_donateWebSiteMenu_Text" xml:space="preserve">
     <value>Make a _Donation</value>
   </data>
