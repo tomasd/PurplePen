@@ -1,4 +1,4 @@
-"""Builds purple-pen-<runtime>.mcpb, a package that Claude Desktop installs with one click, and tries it out if it can run on this computer.
+"""Builds a .mcpb file, a package that Claude Desktop installs with one click, and tries it out if it can run on this computer.
 
 Usage: python build.py <runtime> <output directory>
 The runtime is osx-arm64, osx-x64 or win-x64. Needs the .NET 10 SDK and Node.js.
@@ -6,6 +6,7 @@ The runtime is osx-arm64, osx-x64 or win-x64. Needs the .NET 10 SDK and Node.js.
 import glob
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -13,7 +14,9 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.join(HERE, "..", "PurplePenMcp.csproj")
-TEST_FILES = os.path.join(HERE, "..", "..", "TestFiles")
+SOURCE = os.path.abspath(os.path.join(HERE, "..", ".."))
+TEST_FILES = os.path.join(SOURCE, "TestFiles")
+NAMES = {"osx-arm64": "mac-apple-silicon", "osx-x64": "mac-intel", "win-x64": "windows"}
 PLATFORMS = {"osx": "darwin", "win": "win32", "linux": "linux"}
 
 
@@ -25,12 +28,16 @@ def mcpb(*arguments):
 
 def build(runtime, output):
     """Publishes the server with its own copy of .NET and packs it. Returns the package's file name."""
+    if os.name == "nt" and not runtime.startswith("win"):
+        raise SystemExit("A package made on Windows would not have the permission to run on other systems.")
+
     with tempfile.TemporaryDirectory() as folder:
-        subprocess.run(["dotnet", "publish", PROJECT, "-c", "Release", "-r", runtime, "--self-contained", "-p:DebugType=none",
+        subprocess.run(["dotnet", "publish", PROJECT, "-c", "Release", "-r", runtime, "--self-contained", "-p:DebugType=none", f"-p:PathMap={SOURCE}=/src",
                         "-o", os.path.join(folder, "server")], check=True)
         # Debugging information of libraries, which is most of the size on Windows.
         for symbols in glob.glob(os.path.join(folder, "server", "*.pdb")):
             os.remove(symbols)
+        add_licenses(folder)
         with open(os.path.join(HERE, "manifest.json"), encoding="utf-8") as file:
             manifest = json.load(file)
         manifest["compatibility"] = {"platforms": [PLATFORMS[runtime.split("-")[0]]]}
@@ -39,10 +46,40 @@ def build(runtime, output):
             manifest["server"]["mcp_config"]["command"] += ".exe"
         with open(os.path.join(folder, "manifest.json"), "w", encoding="utf-8") as file:
             json.dump(manifest, file, indent=2)
-        package = os.path.join(os.path.abspath(output), f"purple-pen-{runtime}.mcpb")
+        package = os.path.join(os.path.abspath(output), f"purple-pen-{NAMES.get(runtime, runtime)}.mcpb")
         os.makedirs(output, exist_ok=True)
         mcpb("pack", folder, package)
         return package
+
+
+def add_licenses(folder):
+    """Adds the licenses of Purple Pen and of everything else in the package."""
+    licenses = os.path.join(folder, "licenses")
+    os.mkdir(licenses)
+    shutil.copy(os.path.join(HERE, "LICENSE.txt"), folder)
+    shutil.copy(os.path.join(SOURCE, "PurplePenCore", "fonts", "LICENSE.txt"), os.path.join(licenses, "Apache-2.0 (fonts and packages).txt"))
+    shutil.copy(os.path.join(SOURCE, "DotSpatialProjectionsLite", "LICENSE"), os.path.join(licenses, "DotSpatial.txt"))
+    shutil.copy(os.path.join(SOURCE, "MapModel", "PDFsharp", "LICENSE"), os.path.join(licenses, "PDFsharp.txt"))
+    for name in ("LICENSE", "LICENSE.v8", "LICENSE.strongtalk"):
+        shutil.copy(os.path.join(SOURCE, "PdfiumViewer", "PDFium License", name), os.path.join(licenses, f"PDFium {name}.txt"))
+
+    # NuGet packages, some of which contain the text of their license.
+    cache = subprocess.run(["dotnet", "nuget", "locals", "global-packages", "--list"], check=True, capture_output=True, text=True).stdout.split(": ", 1)[1].strip()
+    with open(os.path.join(folder, "server", "PurplePenMcp.deps.json"), encoding="utf-8") as file:
+        libraries = json.load(file)["libraries"]
+    summary = []
+    for library in sorted(name for name, details in libraries.items() if details["type"] in ("package", "runtimepack")):
+        name, version = library.removeprefix("runtimepack.").split("/")
+        package = os.path.join(cache, name.lower(), version)
+        with open(os.path.join(package, name.lower() + ".nuspec"), encoding="utf-8-sig") as file:
+            text = file.read()
+        found = {key: match.group(1) for key in ("license", "projectUrl", "copyright") if (match := re.search(f"<{key}[^>]*>([^<]*)<", text))}
+        summary.append(f"{name} {version}\n    " + "\n    ".join(found.values()))
+        for entry in os.listdir(package):
+            if entry.lower().startswith(("license", "third-party")):
+                shutil.copy(os.path.join(package, entry), os.path.join(licenses, f"{name} {entry}"))
+    with open(os.path.join(licenses, "Packages.txt"), "w", encoding="utf-8") as file:
+        file.write("\n\n".join(summary) + "\n")
 
 
 def try_out(package):

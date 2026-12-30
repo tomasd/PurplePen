@@ -12,6 +12,7 @@
     "entry_point": "server/PurplePenMcp",
     "mcp_config": { "command": "${__dirname}/server/PurplePenMcp", "args": [] }
   },
+  "license": "BSD-3-Clause",
   "tools_generated": true,
   "keywords": ["orienteering", "purple pen", "maps"]
 }

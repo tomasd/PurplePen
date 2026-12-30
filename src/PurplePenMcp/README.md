@@ -12,6 +12,10 @@ to the provider of the AI model, so think about that before using it for a race 
 The simplest way is a package for the Claude app: download the `.mcpb` file for your computer from
 [Releases](https://github.com/tomasd/PurplePen/releases), open it with Claude and confirm. It contains everything it needs.
 
+- `mac-apple-silicon`: Mac with an Apple chip (M1 or later), macOS 13 or later
+- `mac-intel`: Mac with an Intel processor, macOS 13 or later
+- `windows`: Windows
+
 To make the package yourself, run `python PurplePenMcp/Bundle/build.py osx-arm64 bundle` in the `src` directory.
 
 ### From source
