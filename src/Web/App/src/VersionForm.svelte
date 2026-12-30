@@ -53,7 +53,8 @@
 {#if event}
   <p class="summary">{event.title}, počet tratí: {event.courses.length}</p>
   <label>
-    <b>Mapa {event.mapFile}</b><br>
+    <b>Súbor mapy</b><br>
+    <span class="muted">Vyber {event.mapFile}. Súbor .ppen obsahuje len názov mapy.</span><br>
     <input type="file" disabled={!!progress} onchange={e => mapFile = e.currentTarget.files[0] ?? null}>
   </label>
   {#if mapFile && mapFile.name.toLowerCase() !== event.mapFile.toLowerCase()}
