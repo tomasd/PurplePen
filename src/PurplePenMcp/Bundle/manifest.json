@@ -1,0 +1,17 @@
+{
+  "manifest_version": "0.3",
+  "name": "purple-pen",
+  "display_name": "Purple Pen",
+  "version": "0.1.0",
+  "description": "Prepare orienteering courses for printing: circle cuts, print areas, page layouts and PDFs.",
+  "long_description": "Works with Purple Pen event files (.ppen) without opening Purple Pen. The opened file is never changed; changes are saved to a new file. Images and event data that the assistant asks for are sent to the provider of the AI model.",
+  "author": { "name": "Purple Pen contributors" },
+  "repository": { "type": "git", "url": "https://github.com/tomasd/PurplePen" },
+  "server": {
+    "type": "binary",
+    "entry_point": "server/PurplePenMcp",
+    "mcp_config": { "command": "${__dirname}/server/PurplePenMcp", "args": [] }
+  },
+  "tools_generated": true,
+  "keywords": ["orienteering", "purple pen", "maps"]
+}
