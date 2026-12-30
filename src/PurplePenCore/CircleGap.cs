@@ -342,7 +342,7 @@ namespace PurplePen
 
             // Last and first can overlap
             while (newGaps.Count >= 2 && newGaps[0].startAngle < newGaps[newGaps.Count - 1].stopAngle - 360.0F) {
-                newGaps[0] = new CircleGap(newGaps[newGaps.Count - 1].startAngle - 360.0F, newGaps[0].stopAngle);
+                newGaps[0] = new CircleGap(Math.Min(newGaps[0].startAngle, newGaps[newGaps.Count - 1].startAngle - 360.0F), newGaps[0].stopAngle);
                 newGaps.RemoveAt(newGaps.Count - 1);
             }
 
