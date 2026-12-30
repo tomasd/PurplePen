@@ -65,13 +65,13 @@ namespace PurplePenMcp.Tests
         public void ApplyCutsUncoversDetailsAndCanBeUndone()
         {
             int gapsBefore = CountGaps();
-            List<HiddenDetail> found = session.FindHiddenDetails(session.FindCourses(null), out _);
+            List<HiddenDetail> found = session.FindHiddenDetails(session.FindCourses(null), true, out _);
             HiddenDetail[] toCut = found.Where(detail => detail.CutLength < 4).Take(5).ToArray();
             Assert.That(toCut, Is.Not.Empty);
 
             session.ApplyCuts(toCut);
 
-            List<HiddenDetail> after = session.FindHiddenDetails(session.FindCourses(null), out _);
+            List<HiddenDetail> after = session.FindHiddenDetails(session.FindCourses(null), true, out _);
             foreach (HiddenDetail detail in toCut)
                 Assert.That(after.Any(other => other.Location == detail.Location && other.SymDef == detail.SymDef), Is.False, detail.ToString());
 
@@ -98,7 +98,7 @@ namespace PurplePenMcp.Tests
         [Test]
         public void CutInsideExistingCutChangesNothing()
         {
-            Id<ControlPoint> control = session.FindControl(session.FindHiddenDetails(session.FindCourses(null), out _).Where(detail => detail.Circle != null)
+            Id<ControlPoint> control = session.FindControl(session.FindHiddenDetails(session.FindCourses(null), true, out _).Where(detail => detail.Circle != null)
                                                                   .Select(detail => session.ControlLabel(detail.Circle!.ControlId)).First());
             session.RemoveCuts(new Id<ControlPoint>[] { control });
             session.AddCircleCut(control, session.FindCourses(null), 340, 20);
@@ -112,12 +112,12 @@ namespace PurplePenMcp.Tests
         {
             using (EventSession legs = await OpenTestFile("legs", "SpecialLegs.ppen")) {
                 Id<Course>[] courses = legs.FindCourses(null);
-                HiddenDetail[] onFlagged = legs.FindHiddenDetails(courses, out _)
+                HiddenDetail[] onFlagged = legs.FindHiddenDetails(courses, true, out _)
                     .Where(detail => detail.Leg != null && QueryEvent.GetLegFlagging(legs.EventDB, detail.Leg.ControlId1, detail.Leg.ControlId2) != FlaggingKind.None).ToArray();
                 Assert.That(onFlagged, Is.Not.Empty);
 
                 legs.ApplyCuts(onFlagged);
-                List<HiddenDetail> after = legs.FindHiddenDetails(courses, out _);
+                List<HiddenDetail> after = legs.FindHiddenDetails(courses, true, out _);
                 Assert.That(after.Any(detail => onFlagged.Any(cut => cut.Leg!.ControlId1 == detail.Leg?.ControlId1 && cut.Leg.ControlId2 == detail.Leg?.ControlId2)), Is.False);
             }
         }
@@ -138,7 +138,7 @@ namespace PurplePenMcp.Tests
         {
             using (EventSession pdf = await OpenTestFile("pdf", "UWLetter.ppen")) {
                 Assert.That(pdf.Render(Id<Course>.None, null, null, 300, false), Is.Not.Empty);
-                Assert.Throws<ToolException>(() => pdf.FindHiddenDetails(pdf.FindCourses(null), out _));
+                Assert.Throws<ToolException>(() => pdf.FindHiddenDetails(pdf.FindCourses(null), true, out _));
             }
         }
 

@@ -1,0 +1,251 @@
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using NUnit.Framework;
+using PurplePen;
+using PurplePen.Mcp;
+
+namespace PurplePenMcp.Tests
+{
+    /// <summary>
+    /// Tests adding and copying page layouts, on a copy of the Marymoor event.
+    /// </summary>
+    [TestFixture]
+    public class LayoutTests
+    {
+        private static readonly Dictionary<string, string> noReplacements = new Dictionary<string, string>();
+
+        private string folder = null!;
+        private string imageFile = null!;
+        private EventSession session = null!;
+        private Id<Course>[] course = null!;
+
+        [SetUp]
+        public async Task SetUp()
+        {
+            folder = Directory.CreateTempSubdirectory("PurplePenMcp").FullName;
+            foreach (string file in new string[] { "marymoor.ppen", "Marymoor.ocd" })
+                File.Copy(TestFile(file), Path.Combine(folder, file));
+
+            imageFile = Path.Combine(folder, "logo.png");
+            using (Stream stream = File.Create(imageFile))
+            using (PurplePen.Graphics2D.IGraphicsBitmap bitmap = Services.BitmapLoader.CreateEmptyBitmap(200, 100, Color.Red))
+                bitmap.WriteToStream(PurplePen.Graphics2D.GraphicsBitmapFormat.PNG, stream, 100);
+
+            session = await EventSession.OpenAsync(Path.Combine(folder, "marymoor.ppen"), new CreatedFiles());
+            course = new Id<Course>[] { session.FindCourses(null)[0] };
+            session.SetPrintAreas(course, PurplePenTools.ParsePaper("A3", 7), null, PrintAreaPosition.FitEach);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            session.Dispose();
+            Directory.Delete(folder, true);
+        }
+
+        private static string TestFile(string name)
+        {
+            return Path.Combine(TestContext.CurrentContext.TestDirectory, "TestFiles", name);
+        }
+
+        private LayoutObject[] Layout(Id<Course> id)
+        {
+            return session.GetLayout(id, null, out _);
+        }
+
+        [Test]
+        public void AddedItemsAreWhereTheyShouldBeOnPaper()
+        {
+            int before = Layout(course[0]).Length;
+            int added = session.AddLayout(course, new LayoutItem[] {
+                new LayoutItem("text", 20, 15, Text: "Žltá mapa", SizePt: 20),
+                new LayoutItem("image", 100, 20, Width: 30, File: imageFile),
+                new LayoutItem("line", 20, 40, Width: 50, LineWidth: 5, Color: "0,0,0,1")
+            });
+            Assert.That(added, Is.EqualTo(3));
+
+            LayoutObject[] objects = Layout(course[0]);
+            Assert.That(objects.Length, Is.EqualTo(before + 3));
+            LayoutObject text = objects.Single(item => item.Text == "Žltá mapa");
+            Assert.That(text.X, Is.EqualTo(20).Within(0.2));
+            Assert.That(text.Y, Is.EqualTo(15).Within(0.2));
+            Assert.That(text.Height, Is.EqualTo(20 * 25.4 / 72 * 1.2).Within(1.5));
+            LayoutObject image = objects.Single(item => item.Kind == "image" && item.Width is > 29.8 and < 30.2);
+            Assert.That((image.X, image.Y, image.Height), Is.EqualTo((100.0, 20.0, 15.0)));
+
+            session.Undo();
+            Assert.That(Layout(course[0]).Length, Is.EqualTo(before));
+        }
+
+        [Test]
+        public void TableHasACellForEachText()
+        {
+            session.AddLayout(course, new LayoutItem[] {
+                new LayoutItem("table", 20, 20, Rows: new string[][] { new string[] { "Mapper", "A\nB" }, new string[] { "Scale", "1:10 000" } })
+            });
+            string?[] texts = Layout(course[0]).Where(item => item.Kind == "text").Select(item => item.Text).ToArray();
+            Assert.That(texts, Is.SupersetOf(new string[] { "Mapper", "Scale", "1:10 000" }));
+        }
+
+        [Test]
+        public void ItemsOutsideOfThePageAreRefused()
+        {
+            int before = Layout(course[0]).Length;
+            LayoutItem[] items = { new LayoutItem("rectangle", 20, 20, 10, 10), new LayoutItem("text", 2, 2, Text: "x") };
+            Assert.That(Assert.Throws<ToolException>(() => session.AddLayout(course, items))!.Message, Does.Contain("Nothing was changed"));
+            Assert.That(Layout(course[0]).Length, Is.EqualTo(before));
+        }
+
+        [Test]
+        public void RemoveLayoutRemovesOnlyThoseIds()
+        {
+            session.AddLayout(course, new LayoutItem[] { new LayoutItem("text", 20, 15, Text: "One"), new LayoutItem("text", 20, 30, Text: "Two") });
+            session.RemoveLayout(new int[] { Layout(course[0]).Single(item => item.Text == "One").Id });
+            Assert.That(Layout(course[0]).Select(item => item.Text), Does.Contain("Two").And.Not.Contain("One"));
+            Assert.Throws<ToolException>(() => session.RemoveLayout(new int[] { 99999 }));
+        }
+
+        [Test]
+        public void CopyFromEventKeepsDistanceFromNearestSides()
+        {
+            session.AddLayout(course, new LayoutItem[] {
+                new LayoutItem("text", 10, 10, Text: "Title"),
+                new LayoutItem("image", 380, 270, Width: 20, File: imageFile)
+            });
+            int[] ids = Layout(course[0]).Where(item => item.Text == "Title" || item.Kind == "image").Select(item => item.Id).ToArray();
+
+            Id<Course>[] other = { session.FindCourses(null)[1] };
+            session.SetPrintAreas(other, PurplePenTools.ParsePaper("A4", 7), PageOrientation(course[0]), PrintAreaPosition.FitEach);
+            LayoutObject[] old = Layout(course[0]);
+            session.GetLayout(course[0], null, out PrintedPage oldPage);
+            session.CopyLayout(session, course[0], null, ids, new Dictionary<string, string> { ["Title"] = "New" }, other);
+
+            LayoutObject[] copied = session.GetLayout(other[0], null, out PrintedPage page);
+            LayoutObject title = copied.Single(item => item.Text == "New");
+            Assert.That(title.X, Is.EqualTo(10).Within(0.3));
+            LayoutObject image = copied.Single(item => item.Kind == "image"), oldImage = old.Single(item => item.Kind == "image");
+            Assert.That(image.Width, Is.EqualTo(20).Within(0.1));
+            Assert.That(page.Paper.Width - image.X, Is.EqualTo(oldPage.Paper.Width - oldImage.X).Within(0.3));
+        }
+
+        private bool? PageOrientation(Id<Course> id)
+        {
+            session.GetLayout(id, null, out PrintedPage page);
+            return page.Paper.Width > page.Paper.Height;
+        }
+
+        [Test]
+        public void CopyFromMapKeepsTextsAndTurnsTheRestIntoImages()
+        {
+            int before = Layout(course[0]).Length;
+            session.CopyLayout(TestFile("layout/layout.ocd"), null, null, new Dictionary<string, string> { ["Hi There"] = "Nový názov" }, course, out _, out _);
+
+            LayoutObject[] objects = Layout(course[0]);
+            Assert.That(objects.Length, Is.GreaterThan(before));
+            Assert.That(objects.Select(item => item.Text), Does.Contain("Nový názov").And.Not.Contain("Hi There"));
+            Assert.That(objects.Any(item => item.Kind == "image"), Is.True);
+        }
+
+        [Test]
+        public void UnknownReplacedTextIsRefused()
+        {
+            Dictionary<string, string> replace = new Dictionary<string, string> { ["Not there"] = "x" };
+            int before = Layout(course[0]).Length;
+            Assert.That(Assert.Throws<ToolException>(() => session.CopyLayout(TestFile("layout/layout.ocd"), null, null, replace, course, out _, out _))!.Message, Does.Contain("Hi There"));
+            Assert.That(Layout(course[0]).Length, Is.EqualTo(before));
+        }
+
+        [Test]
+        public void PrintScaleChangesSizeOnPaper()
+        {
+            double Size(float? printScale)
+            {
+                session.CopyLayout(TestFile("layout/layout.ocd"), null, printScale, noReplacements, course, out _, out _);
+                double height = Layout(course[0]).Single(item => item.Text == "Hi There").Height;
+                session.Undo();
+                return height;
+            }
+            double normal = Size(null);
+            Assert.That(normal, Is.GreaterThan(1));
+            // The page is drawn at a smaller scale, so everything is smaller on paper.
+            Assert.That(Size(30000) < normal, Is.True);
+        }
+
+        [Test]
+        public void CenteredLayoutTextOfOcadIsAroundItsLocation()
+        {
+            EventSession.RenderMapFile(TestFile("layout/aligned.ocd"), null, 300, out _, out MapText[] texts);
+            MapText centered = texts.Single(text => text.Text == "Centered");
+            Assert.That(centered.X + centered.Width / 2, Is.EqualTo(171.4).Within(0.3));
+        }
+
+        [Test]
+        public void LaterItemsCoverEarlierOnesOfAnyCustomColor()
+        {
+            // White is already used, so without another color the text would be drawn under the bars.
+            session.AddLayout(course, new LayoutItem[] { new LayoutItem("text", 20, 60, Text: "White", Color: "0,0,0,0") });
+            session.AddLayout(course, new LayoutItem[] {
+                new LayoutItem("line", 20, 25, Width: 100, LineWidth: 14, Color: "0,0,0,1"),
+                new LayoutItem("text", 25, 20, Text: "MMMMMMMMMM", SizePt: 28, Color: "0,0,0,0"),
+                new LayoutItem("line", 20, 45, Width: 100, LineWidth: 14, Color: "1,1,0,0.8"),
+                new LayoutItem("text", 25, 40, Text: "MMMMMMMMMM", SizePt: 28, Color: "0,0,0,0")
+            });
+            session.GetLayout(course[0], null, out PrintedPage page);
+            foreach (float y in new float[] { 20, 40 }) {
+                byte[] png = session.Render(course[0], null, page.ToMap(new RectangleF(25, y, 60, 10)), 600, false);
+                using (PurplePen.Graphics2D.IGraphicsBitmap image = Services.BitmapLoader.ReadBitmapFromStream(new MemoryStream(png))) {
+                    Color[] pixels = Enumerable.Range(0, image.PixelHeight).SelectMany(row => Enumerable.Range(0, image.PixelWidth).Select(x => image.GetPixel(x, row))).ToArray();
+                    Assert.That(pixels.Count(pixel => pixel.GetBrightness() > 0.95) / (double)pixels.Length, Is.GreaterThan(0.1));
+                    Assert.That(pixels.Count(pixel => pixel.GetBrightness() < 0.4) / (double)pixels.Length, Is.GreaterThan(0.3));
+                }
+            }
+        }
+
+        [Test]
+        public void ReplacedTextKeepsItsCenterAndMustFit()
+        {
+            session.GetLayout(course[0], null, out PrintedPage page);
+            session.AddLayout(course, new LayoutItem[] {
+                new LayoutItem("text", 10, 10, Width: page.Paper.Width - 20, Text: "Short", Align: "center"),
+                new LayoutItem("text", page.Paper.Width - 40, 30, Text: "Right")
+            });
+            int[] ids = Layout(course[0]).Where(item => item.Text is "Short" or "Right").Select(item => item.Id).ToArray();
+            Id<Course>[] other = { session.FindCourses(null)[1] };
+            session.SetPrintAreas(other, PurplePenTools.ParsePaper("A3", 7), PageOrientation(course[0]), PrintAreaPosition.FitEach);
+
+            session.CopyLayout(session, course[0], null, ids, new Dictionary<string, string> { ["Short"] = "A much longer title" }, other);
+            LayoutObject title = Layout(other[0]).Single(item => item.Text == "A much longer title");
+            Assert.That(title.X + title.Width / 2, Is.EqualTo(page.Paper.Width / 2).Within(0.3));
+
+            Assert.Throws<ToolException>(() => session.CopyLayout(session, course[0], null, ids, new Dictionary<string, string> { ["Right"] = new string('W', 200) }, other));
+        }
+
+        [Test]
+        public void NullsAreRefusedOrMeanTheDefault()
+        {
+            Assert.Throws<ToolException>(() => session.AddLayout(course, new LayoutItem[] { null! }));
+            Assert.Throws<ToolException>(() => session.AddLayout(course, new LayoutItem[] { new LayoutItem(null!, 20, 20) }));
+            session.AddLayout(course, new LayoutItem[] { new LayoutItem("text", 20, 20, Text: "x", Color: null!, Align: null!) });
+
+            session.CopyLayout(TestFile("layout/layout.ocd"), null, null, new Dictionary<string, string> { ["Hi There"] = null! }, course, out _, out _);
+            Assert.That(Layout(course[0]).Select(item => item.Text), Does.Not.Contain("Hi There"));
+        }
+
+        [Test]
+        public void MultilineTextOfMapStaysCentered()
+        {
+            HashSet<int> before = Layout(course[0]).Select(item => item.Id).ToHashSet();
+            session.CopyLayout(TestFile("layout/text2.omap"), null, null, noReplacements, course, out _, out _);
+            LayoutObject[] texts = Layout(course[0]).Where(item => item.Kind == "text" && !before.Contains(item.Id)).ToArray();
+
+            // The line "Centered" is right below another line of the same text.
+            LayoutObject centered = texts.First(item => item.Text == "Centered");
+            LayoutObject above = texts.Where(item => item.Y < centered.Y).OrderBy(item => centered.Y - item.Y + System.Math.Abs(centered.X - item.X)).First();
+            Assert.That(above.Width, Is.Not.EqualTo(centered.Width).Within(0.3));
+            Assert.That(above.X + above.Width / 2, Is.EqualTo(centered.X + centered.Width / 2).Within(0.3));
+        }
+    }
+}

@@ -28,7 +28,7 @@ namespace PurplePen.Mcp
     /// An event opened without a user interface. The file it was opened from is never written: changes
     /// are kept in memory, can be undone, and are saved only to new files.
     /// </summary>
-    public sealed class EventSession : IDisposable
+    public sealed partial class EventSession : IDisposable
     {
         private const float HundredthInchToMm = 0.254F;
         private const float SmallestPieceLeft = 1.0F;      // mm; shorter pieces of a circle or leg left between cuts are cut too.
@@ -162,8 +162,9 @@ namespace PurplePen.Mcp
         /// Finds map details covered by the circles and legs of the given courses. A circle or leg shared
         /// by several courses is reported once.
         /// </summary>
+        /// <param name="includeLegs">If false, only circles are checked.</param>
         /// <param name="knownSymbolSet">Set to false if the map uses symbol numbers that recommendations aren't tuned for.</param>
-        public List<HiddenDetail> FindHiddenDetails(Id<Course>[] courses, out bool knownSymbolSet)
+        public List<HiddenDetail> FindHiddenDetails(Id<Course>[] courses, bool includeLegs, out bool knownSymbolSet)
         {
             CollectTargets(courses, out Dictionary<(Id<ControlPoint>, int), CircleTarget> circles, out Dictionary<(Id<ControlPoint>, Id<ControlPoint>), LegTarget> legs);
 
@@ -171,7 +172,7 @@ namespace PurplePen.Mcp
             using (currentMap.Read()) {
                 HiddenDetailFinder finder = detailFinder ??= new HiddenDetailFinder(currentMap);
                 knownSymbolSet = finder.KnownSymbolSet;
-                return circles.Values.SelectMany(finder.FindUnderCircle).Concat(legs.Values.SelectMany(finder.FindUnderLeg)).ToList();
+                return circles.Values.SelectMany(finder.FindUnderCircle).Concat(includeLegs ? legs.Values.SelectMany(finder.FindUnderLeg) : Enumerable.Empty<HiddenDetail>()).ToList();
             }
         }
 
@@ -516,6 +517,12 @@ namespace PurplePen.Mcp
                 mapDisplay.SetCourse(layout);
             }
 
+            return CreatePng(mapDisplay, rectangle, maxPixels);
+        }
+
+        // Draw part of a map display into the contents of a PNG file.
+        private static byte[] CreatePng(MapDisplay mapDisplay, RectangleF rectangle, int maxPixels)
+        {
             string temporaryFile = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".png");
             try {
                 float dpi = maxPixels * 25.4F / Math.Max(rectangle.Width, rectangle.Height);

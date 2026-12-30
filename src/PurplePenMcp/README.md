@@ -1,7 +1,7 @@
 # Purple Pen MCP server
 
-Lets an AI assistant work with Purple Pen events: cut circles and lines so they don't hide map details, set the
-paper and print areas of many courses at once, render courses, run the event audit and export PDFs.
+Lets an AI assistant work with Purple Pen events: cut circles so they don't hide map details, set the paper and print
+areas of many courses at once, add or copy a page layout, render courses, run the event audit and export PDFs.
 
 It runs on your computer without a window and talks to the assistant over standard input and output. The opened event
 is never changed; changes are saved to a new `.ppen` file. Images and event data that the assistant asks for are sent
@@ -31,6 +31,18 @@ Claude Desktop (Settings > Developer > Edit Config), using the full path of `dot
 ## Which cuts are recommended
 
 `find_hidden_details` computes what the circles and lines cover from the map file. Its recommendations are rules of
-thumb based on ISOM 2017 and ISSprOM 2019 symbol numbers: point features, short cliffs and line features that a leg
+thumb based on ISOM 2017 and ISSprOM 2019 symbol numbers. Lines between controls are only checked when you ask for it,
+because the map usually shows through the purple. Point features, short cliffs and line features that a leg
 runs along are cut, contours and vegetation boundaries are not, and at most 100° of a circle or 20 % of a leg is cut.
 Check the result with `render` before printing. Hidden details can't be found on PDF and bitmap maps.
+
+## Page layout
+
+`add_layout` puts titles, logos, tables, lines and white areas on the page, in mm on paper. `copy_layout` takes them
+from another event or from an OCAD or OpenMapper map, and can replace texts on the way, such as the name of the map.
+They become ordinary special objects of Purple Pen, so you can edit them there.
+
+- Set the paper and print area first; the objects don't move with it.
+- Logos, legends and rotated texts of a map become images. Its white areas aren't copied.
+- Fonts that aren't installed are replaced by Roboto.
+- A layout that exists only in a PDF or picture can be viewed with `view_map` and made again with `add_layout`.

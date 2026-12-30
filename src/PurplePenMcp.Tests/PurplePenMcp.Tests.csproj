@@ -19,6 +19,9 @@
     <None Include="..\TestFiles\relay\relay.ppen" Link="TestFiles\relay\relay.ppen" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\TestFiles\pdfcourse\UWLetter.ppen" Link="TestFiles\pdf\UWLetter.ppen" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\TestFiles\pdfcourse\UWLetter.pdf" Link="TestFiles\pdf\UWLetter.pdf" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\MapModel\TestFiles\ocadimport\nonrenderable12.ocd" Link="TestFiles\layout\aligned.ocd" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\MapModel\TestFiles\openmapper\text2.omap" Link="TestFiles\layout\text2.omap" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\MapModel\TestFiles\skia_render\layout_objects12.ocd" Link="TestFiles\layout\layout.ocd" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

@@ -87,16 +87,17 @@ namespace PurplePen.Mcp
         }
 
         [McpServerTool(Name = "find_hidden_details", ReadOnly = true, OpenWorld = false)]
-        [Description("Finds map details covered by control circles and by lines between controls, and computes the cut that would uncover each one. " +
+        [Description("Finds map details covered by control circles, and optionally by lines between controls, and computes the cut that would uncover each one. " +
                      "Recommendations come from symbol numbers and geometry only, so check the important ones with render. Ids are valid until the next call of this tool or change of the event.")]
         public Task<string> FindHiddenDetails(
             [Description("Course names, or omit for every course.")] string[]? courses = null,
             [Description("Only details at this control, and on lines from and to it.")] string? control = null,
+            [Description("Look also at lines between controls. Lines usually aren't cut, because the map shows through the purple, so set this only if the user asks to cut lines.")] bool includeLines = false,
             [Description("List also details that aren't recommended to be cut, with the reason.")] bool includeOthers = false)
         {
             return RunAsync(() => {
                 Id<ControlPoint> controlId = control == null ? Id<ControlPoint>.None : Session.FindControl(control);
-                List<HiddenDetail> details = Session.FindHiddenDetails(Session.FindCourses(courses), out bool knownSymbolSet)
+                List<HiddenDetail> details = Session.FindHiddenDetails(Session.FindCourses(courses), includeLines, out bool knownSymbolSet)
                     .Where(detail => controlId.IsNone || detail.Circle?.ControlId == controlId || detail.Leg?.ControlId1 == controlId || detail.Leg?.ControlId2 == controlId)
                     .ToList();
                 HiddenDetail[] selected = details.Where(detail => detail.Recommended || includeOthers).ToArray();
@@ -216,6 +217,132 @@ namespace PurplePen.Mcp
         public Task<string> Audit()
         {
             return RunAsync(() => Session.GetAudit());
+        }
+
+        [McpServerTool(Name = "add_layout", OpenWorld = false, Destructive = false)]
+        [Description("Adds titles, logos, tables, lines and white areas to the printed pages of courses. Set the paper and print area first, because the objects don't move with it. " +
+                     "Positions are mm from the top left corner of the paper; get_layout tells the size of the page and the part that is printed. " +
+                     "Images are drawn above everything else, then black and purple, and then other colors, where later items cover earlier ones. For white text on black, add a thick line with color 0,0,0,1 and then text with color 0,0,0,0.")]
+        public Task<string> AddLayout(
+            [Description("Items in drawing order; later ones cover earlier ones of the same kind of color.")] LayoutItem[] items,
+            [Description("Course names, or omit for every course.")] string[]? courses = null)
+        {
+            return RunAsync(() => {
+                if (items == null || items.Length == 0)
+                    throw new ToolException("There are no items to add.");
+                return Json(new { objectsAdded = Session.AddLayout(Session.FindCourses(courses), items) });
+            });
+        }
+
+        [McpServerTool(Name = "copy_layout", OpenWorld = false, Destructive = false)]
+        [Description("Copies the page layout of an old file to courses: titles, logos, tables, legends. The old file can be an event (.ppen) or an OCAD or OpenMapper map. " +
+                     "Texts stay editable and can be replaced; logos of maps become images. Texts outside of area are left out, other things are cropped. White areas aren't copied, because they usually hide parts of the old map; where texts now lie on the map, add white areas with add_layout. Things keep their size and distance from the nearest sides of the page. " +
+                     "Set the paper and print area first, look at the old file with view_map or get_layout, and check the result with render. For a layout on a PDF or picture, use view_map and add_layout.")]
+        public Task<string> CopyLayout(
+            [Description("Full path of the old file.")] string path,
+            [Description("Courses to add the layout to, or omit for every course.")] string[]? courses = null,
+            [Description("Texts to change, from the old text of one line to the new one. An empty new text leaves it out.")] Dictionary<string, string>? replaceTexts = null,
+            [Description("For an event: the course to copy from. Omit for the first one.")] string? fromCourse = null,
+            [Description("For an event: the part of a course with map exchanges, from 1.")] int? fromPart = null,
+            [Description("For an event: ids of the objects to copy, or omit for all except white areas and slanted lines.")] int[]? ids = null,
+            [Description("For a map: scale that the old page was printed at, if not the scale of the map. For example 15000.")] double? printScale = null,
+            [Description("For a map: the old page as x, y, width and height in mm, as view_map measures them. Omit to copy everything.")] double[]? area = null)
+        {
+            return RunAsync(async () => {
+                string fullPath = FullPath(path);
+                Id<Course>[] courseIds = Session.FindCourses(courses);
+                Dictionary<string, string> replace = replaceTexts ?? new Dictionary<string, string>();
+
+                if (string.Equals(Path.GetExtension(fullPath), ".ppen", StringComparison.OrdinalIgnoreCase)) {
+                    using (EventSession source = await EventSession.OpenAsync(fullPath, createdFiles)) {
+                        Id<Course>[] sourceCourses = source.FindCourses(fromCourse == null ? null : new string[] { fromCourse });
+                        if (sourceCourses.Length == 0)
+                            throw new ToolException("The old event has no courses.");
+                        return Json(new { objectsAdded = Session.CopyLayout(source, sourceCourses[0], fromPart, ids, replace, courseIds) });
+                    }
+                }
+
+                if (!File.Exists(fullPath))
+                    throw new ToolException("File not found: " + fullPath);
+                if (printScale != null && !(printScale >= 100 && printScale <= 100000))
+                    throw new ToolException("printScale must be between 100 and 100000.");
+                int added = Session.CopyLayout(fullPath, ParseArea(area), (float?)printScale, replace, courseIds, out string[] missingFonts, out List<RectangleF> whiteAreas);
+                return Json(new { objectsAdded = added, fontsReplacedByRoboto = missingFonts.Length > 0 ? missingFonts : null,
+                    notCopiedWhiteAreas = whiteAreas.Select(rect => new { x = Math.Round(rect.X, 1), y = Math.Round(rect.Y, 1), width = Math.Round(rect.Width, 1), height = Math.Round(rect.Height, 1) }) });
+            });
+        }
+
+        [McpServerTool(Name = "get_layout", ReadOnly = true, OpenWorld = false)]
+        [Description("Lists the texts, images, lines, rectangles and white areas printed with a course, with their ids and positions in mm on paper, and the size of the page. " +
+                     "Some of them can be annotations of the map, not a page layout.")]
+        public Task<string> GetLayout(
+            [Description("Course name.")] string course,
+            [Description("For a course with map exchanges, the part, from 1.")] int? part = null,
+            [Description("Full path of another .ppen file to look at, or omit for the open event.")] string? path = null)
+        {
+            return RunAsync(async () => {
+                if (path == null)
+                    return DescribeLayout(Session, course, part);
+                using (EventSession other = await EventSession.OpenAsync(FullPath(path), createdFiles))
+                    return DescribeLayout(other, course, part);
+            });
+        }
+
+        private static string DescribeLayout(EventSession session, string course, int? part)
+        {
+            LayoutObject[] objects = session.GetLayout(session.FindCourses(new string[] { course })[0], part, out PrintedPage page);
+            return Json(new {
+                paperWidth = Math.Round(page.Paper.Width, 1),
+                paperHeight = Math.Round(page.Paper.Height, 1),
+                printed = new { x = Math.Round(page.Printed.X, 1), y = Math.Round(page.Printed.Y, 1), width = Math.Round(page.Printed.Width, 1), height = Math.Round(page.Printed.Height, 1) },
+                objects
+            });
+        }
+
+        [McpServerTool(Name = "remove_layout", OpenWorld = false, Destructive = true)]
+        [Description("Removes texts, images, lines, rectangles and white areas from every course that shows them.")]
+        public Task<string> RemoveLayout([Description("Ids from get_layout.")] int[] ids)
+        {
+            return RunAsync(() => {
+                if (ids == null || ids.Length == 0)
+                    throw new ToolException("Give at least one id.");
+                Session.RemoveLayout(ids);
+                return "Removed.";
+            });
+        }
+
+        [McpServerTool(Name = "view_map", OpenWorld = false, Destructive = false)]
+        [Description("Draws any OCAD, OpenMapper, PDF or image file, such as an old map with a layout to copy, and lists the texts of an OCAD or OpenMapper map. " +
+                     "Can also save the drawn part as a PNG file, to use a logo from an old map in add_layout.")]
+        public Task<IEnumerable<ContentBlock>> ViewMap(
+            [Description("Full path of the file.")] string path,
+            [Description("Part to draw as x, y, width and height in mm from the top left corner of the map, or omit for all of it.")] double[]? area = null,
+            [Description("Longer side of the image in pixels, 200 to 2000, or up to 6000 if it is only saved.")] int pixels = 1200,
+            [Description("Full path of a new .png file to save the image to, instead of returning it.")] string? saveTo = null)
+        {
+            return RunAsync<IEnumerable<ContentBlock>>(() => {
+                byte[] image = EventSession.RenderMapFile(FullPath(path), ParseArea(area), Math.Clamp(pixels, 200, saveTo == null ? 2000 : 6000), out SizeF size, out MapText[] texts);
+                string description = Json(new { widthMm = Math.Round(size.Width, 1), heightMm = Math.Round(size.Height, 1), texts = texts.Take(MaximumListedDetails) });
+                if (saveTo == null)
+                    return new ContentBlock[] { new TextContentBlock { Text = description }, ImageContentBlock.FromBytes(image, "image/png") };
+
+                string newFile = FullPath(saveTo);
+                if (!string.Equals(Path.GetExtension(newFile), ".png", StringComparison.OrdinalIgnoreCase))
+                    throw new ToolException("The file name must end with .png.");
+                createdFiles.CheckCanWrite(new string[] { newFile });
+                File.WriteAllBytes(newFile, image);
+                createdFiles.Add(newFile);
+                return new ContentBlock[] { new TextContentBlock { Text = "Saved to " + newFile } };
+            });
+        }
+
+        private static RectangleF? ParseArea(double[]? area)
+        {
+            if (area == null)
+                return null;
+            if (area.Length != 4 || !area.All(double.IsFinite) || area[2] < 1 || area[3] < 1)
+                throw new ToolException("area must be x, y, width and height in mm.");
+            return new RectangleF((float)area[0], (float)area[1], (float)area[2], (float)area[3]);
         }
 
         [McpServerTool(Name = "undo", OpenWorld = false, Destructive = false)]

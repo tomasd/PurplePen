@@ -47,7 +47,7 @@ namespace PurplePen.Mcp
 
         // All of these are mm at the standard size of course objects, and are multiplied by the ratio of the target.
         private const float ClearanceAroundDetail = 0.12F;     // extra space cut on each side of the detail
-        private const float MinimumOverlap = 0.07F;            // a detail is covered only if the line reaches this far over it
+        private const float MinimumOverlap = 0.12F;            // a detail is covered only if the line reaches this far over it
         private const float LegSampleDistance = 0.05F;
         private const float MinimumCut = 0.6F;                 // shorter cuts can't be seen on paper
         private const float MinimumRunAlong = 1.8F;            // line features covered for less are just crossed

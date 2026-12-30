@@ -16,7 +16,7 @@ namespace PurplePen.Mcp
     {
         private const string Instructions =
             "Works with orienteering events of Purple Pen. Start with open_event. Typical work: set_print_area for all courses, " +
-            "find_hidden_details, look at doubtful places with render, apply_cuts, render again, then save_copy and export_pdf. " +
+            "add_layout or copy_layout for titles, logos and tables, find_hidden_details, look at doubtful places with render, apply_cuts, render again, then save_copy and export_pdf. " +
             "The opened file is never changed. Tell the user what you changed and which courses don't fit on the paper.";
 
         public static async Task Main()
