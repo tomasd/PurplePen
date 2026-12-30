@@ -38,7 +38,7 @@ Check the result with `render` before printing. Hidden details can't be found on
 
 ## Page layout
 
-`add_layout` puts titles, logos, tables, lines and white areas on the page, in mm on paper. `copy_layout` takes them
+`add_layout` puts titles, logos, tables, control descriptions, lines and white areas on the page, in mm on paper. `copy_layout` takes them
 from another event or from an OCAD or OpenMapper map, and can replace texts on the way, such as the name of the map.
 They become ordinary special objects of Purple Pen, so you can edit them there.
 

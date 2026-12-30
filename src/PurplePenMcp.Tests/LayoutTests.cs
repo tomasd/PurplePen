@@ -224,6 +224,43 @@ namespace PurplePenMcp.Tests
         }
 
         [Test]
+        public void DescriptionsHaveTheSizeOfTheirBoxesAndAreUniquePerCourse()
+        {
+            Id<Course>[] courses = session.FindCourses(null).Take(2).ToArray();
+            session.SetPrintAreas(courses, PurplePenTools.ParsePaper("A3", 7), null, PrintAreaPosition.FitEach);
+            int[] before = courses.Select(id => Layout(id).Count(item => item.Kind == "descriptions")).ToArray();
+
+            session.AddLayout(courses, new LayoutItem[] { new LayoutItem("descriptions", 10, 12, BoxSize: 5) });
+            foreach (Id<Course> id in courses) {
+                LayoutObject descriptions = Layout(id).Single(item => item.Kind == "descriptions");
+                Assert.That((descriptions.X, descriptions.Y), Is.EqualTo((10.0, 12.0)));
+                Assert.That(descriptions.Width, Is.EqualTo(13 * 5).Within(0.6));
+                Assert.That(descriptions.Height, Is.GreaterThan(5 * 5));
+            }
+
+            session.AddLayout(courses.Take(1).ToArray(), new LayoutItem[] { new LayoutItem("descriptions", 30, 12, BoxSize: 6, DescriptionColumns: 2) });
+            Assert.That(Layout(courses[0]).Single(item => item.Kind == "descriptions").X, Is.EqualTo(30));
+            Assert.That(Layout(courses[1]).Single(item => item.Kind == "descriptions").X, Is.EqualTo(10));
+
+            session.Undo();
+            session.Undo();
+            Assert.That(courses.Select(id => Layout(id).Count(item => item.Kind == "descriptions")), Is.EqualTo(before));
+            Assert.Throws<ToolException>(() => session.AddLayout(courses, new LayoutItem[] { new LayoutItem("descriptions", 10, 280, BoxSize: 15) }));
+        }
+
+        [Test]
+        public void CopiedDescriptionsKeepTheirBoxSize()
+        {
+            session.AddLayout(course, new LayoutItem[] { new LayoutItem("descriptions", 10, 12, BoxSize: 5) });
+            int[] ids = { Layout(course[0]).Single(item => item.Kind == "descriptions").Id };
+            Id<Course>[] other = { session.FindCourses(null)[1] };
+            session.SetPrintAreas(other, PurplePenTools.ParsePaper("A3", 7), null, PrintAreaPosition.FitEach);
+            session.CopyLayout(session, course[0], null, ids, noReplacements, other);
+            Assert.That(Layout(other[0]).Single(item => item.Kind == "descriptions").Width, Is.EqualTo(13 * 5).Within(0.6));
+            Assert.That(Layout(course[0]).Count(item => item.Kind == "descriptions"), Is.EqualTo(1));
+        }
+
+        [Test]
         public void NullsAreRefusedOrMeanTheDefault()
         {
             Assert.Throws<ToolException>(() => session.AddLayout(course, new LayoutItem[] { null! }));

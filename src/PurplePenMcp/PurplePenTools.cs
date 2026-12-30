@@ -220,7 +220,7 @@ namespace PurplePen.Mcp
         }
 
         [McpServerTool(Name = "add_layout", OpenWorld = false, Destructive = false)]
-        [Description("Adds titles, logos, tables, lines and white areas to the printed pages of courses. Set the paper and print area first, because the objects don't move with it. " +
+        [Description("Adds titles, logos, tables, control descriptions, lines and white areas to the printed pages of courses. Set the paper and print area first, because the objects don't move with it. " +
                      "Positions are mm from the top left corner of the paper; get_layout tells the size of the page and the part that is printed. " +
                      "Images are drawn above everything else, then black and purple, and then other colors, where later items cover earlier ones. For white text on black, add a thick line with color 0,0,0,1 and then text with color 0,0,0,0.")]
         public Task<string> AddLayout(
@@ -236,7 +236,7 @@ namespace PurplePen.Mcp
 
         [McpServerTool(Name = "copy_layout", OpenWorld = false, Destructive = false)]
         [Description("Copies the page layout of an old file to courses: titles, logos, tables, legends. The old file can be an event (.ppen) or an OCAD or OpenMapper map. " +
-                     "Texts stay editable and can be replaced; logos of maps become images. Texts outside of area are left out, other things are cropped. White areas aren't copied, because they usually hide parts of the old map; where texts now lie on the map, add white areas with add_layout. Things keep their size and distance from the nearest sides of the page. " +
+                     "Texts stay editable and can be replaced; logos of maps become images. Texts and logos outside of area are left out, other things are cropped. White areas aren't copied, because they usually hide parts of the old map; where texts now lie on the map, add white areas with add_layout. Things keep their size and distance from the nearest sides of the page. " +
                      "Set the paper and print area first, look at the old file with view_map or get_layout, and check the result with render. For a layout on a PDF or picture, use view_map and add_layout.")]
         public Task<string> CopyLayout(
             [Description("Full path of the old file.")] string path,
@@ -273,7 +273,7 @@ namespace PurplePen.Mcp
         }
 
         [McpServerTool(Name = "get_layout", ReadOnly = true, OpenWorld = false)]
-        [Description("Lists the texts, images, lines, rectangles and white areas printed with a course, with their ids and positions in mm on paper, and the size of the page. " +
+        [Description("Lists the texts, images, control descriptions, lines, rectangles and white areas printed with a course, with their ids and positions in mm on paper, and the size of the page. " +
                      "Some of them can be annotations of the map, not a page layout.")]
         public Task<string> GetLayout(
             [Description("Course name.")] string course,
@@ -300,7 +300,7 @@ namespace PurplePen.Mcp
         }
 
         [McpServerTool(Name = "remove_layout", OpenWorld = false, Destructive = true)]
-        [Description("Removes texts, images, lines, rectangles and white areas from every course that shows them.")]
+        [Description("Removes texts, images, control descriptions, lines, rectangles and white areas from every course that shows them.")]
         public Task<string> RemoveLayout([Description("Ids from get_layout.")] int[] ids)
         {
             return RunAsync(() => {

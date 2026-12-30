@@ -83,6 +83,12 @@ namespace PurplePen.Mcp
                         float anchor = alignment == TextSymDefHorizAlignment.Center ? 0.5F : alignment == TextSymDefHorizAlignment.Right ? 1 : 0;
                         result.AddRange(TextLines(mapText.WrappedText, ToPaper(symbol.BoundingBox), anchor, definition.FontName, definition.TextEffects, definition.FontEmHeight / ratio, definition.LineSpacing / ratio, CustomColor(definition.FontColor.CmykColor)));
                     }
+                    else if (symbol is ImageBitmapSymbol { EmbeddedData: not null } image && pageOnMap.Contains(Geometry.RectCenter(symbol.BoundingBox))) {
+                        // Use the original image, which is sharper than drawing it, and has clean edges.
+                        using (MemoryStream stream = new MemoryStream(image.EmbeddedData, false))
+                            result.Add(new LayoutPart(SpecialKind.Image, ToPaper(symbol.BoundingBox), SpecialColor.Black, Bitmap: Services.BitmapLoader.ReadBitmapFromStream(stream),
+                                                      ImageData: image.EmbeddedData, ImageName: ImageName(image.FileName, fileName)));
+                    }
                     else {
                         drawn.Add(symbol);
                     }
@@ -105,6 +111,13 @@ namespace PurplePen.Mcp
                 }
                 return result;
             }
+        }
+
+        // The name can be a path of another operating system.
+        private static string ImageName(string? imageFileName, string mapFileName)
+        {
+            string name = (imageFileName ?? "").Split('/', '\\').Last();
+            return name.Length > 0 ? name : Path.GetFileNameWithoutExtension(mapFileName) + ".png";
         }
 
         private static bool IsRectangle(ImageAreaSymbol symbol)
@@ -144,7 +157,7 @@ namespace PurplePen.Mcp
                 if (text.Length > 0) {
                     LayoutPart line = new LayoutPart(SpecialKind.Text, new RectangleF(bounds.X + bounds.Width * anchor, bounds.Y + i * lineSpacing, 0, 0), color, Text: text, Font: font,
                                                      Bold: (effects & TextEffects.Bold) != 0, Italic: (effects & TextEffects.Italic) != 0, EmHeight: emHeight, Anchor: anchor);
-                    yield return LayoutPartBuilder.WithText(line, text, RectangleF.Empty);
+                    yield return LayoutPartBuilder.WithText(line, text);
                 }
             }
         }

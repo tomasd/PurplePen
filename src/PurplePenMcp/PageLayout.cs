@@ -34,11 +34,12 @@ namespace PurplePen.Mcp
     }
 
     /// <summary>
-    /// A special object of Purple Pen to create: a white area, line, rectangle, image or a single line of text. Bounds are mm on paper.
+    /// A special object of Purple Pen to create: a white area, line, rectangle, image, a single line of text, or descriptions, which have
+    /// the size of a box in LineWidth. Bounds are mm on paper.
     /// </summary>
     internal sealed record LayoutPart(SpecialKind Kind, RectangleF Bounds, SpecialColor Color, float LineWidth = 0, bool RisingLine = false,
                                       string Text = "", string Font = "", bool Bold = false, bool Italic = false, float EmHeight = 0,
-                                      IGraphicsBitmap? Bitmap = null, byte[]? ImageData = null, string ImageName = "", float Anchor = 0);
+                                      IGraphicsBitmap? Bitmap = null, byte[]? ImageData = null, string ImageName = "", float Anchor = 0, int Columns = 1);
 
     /// <summary>
     /// Splits layout items into the simple parts that Purple Pen can draw.
@@ -53,11 +54,14 @@ namespace PurplePen.Mcp
         private const float WhiteMargin = 0.5F;             // mm around text
 
         private readonly Func<string, string> expandText;
+        private readonly Func<float, int, SizeF> measureDescriptions;
 
         /// <param name="expandText">Replaces macros such as $(CourseName).</param>
-        public LayoutPartBuilder(Func<string, string> expandText)
+        /// <param name="measureDescriptions">Gets the size of the descriptions in mm on paper from the size of a box and the number of columns.</param>
+        public LayoutPartBuilder(Func<string, string> expandText, Func<float, int, SizeF> measureDescriptions)
         {
             this.expandText = expandText;
+            this.measureDescriptions = measureDescriptions;
         }
 
         /// <summary>
@@ -65,7 +69,7 @@ namespace PurplePen.Mcp
         /// </summary>
         public List<LayoutPart> Build(LayoutItem item)
         {
-            foreach (double? number in new double?[] { item.X, item.Y, item.Width, item.Height, item.SizePt, item.LineWidth }.Concat((item.ColumnWidths ?? Array.Empty<double>()).Cast<double?>())) {
+            foreach (double? number in new double?[] { item.X, item.Y, item.Width, item.Height, item.SizePt, item.LineWidth, item.BoxSize }.Concat((item.ColumnWidths ?? Array.Empty<double>()).Cast<double?>())) {
                 if (number != null && !(Math.Abs(number.Value) <= 5000))
                     throw new ToolException("Positions and sizes must be reasonable numbers in mm.");
             }
@@ -93,9 +97,26 @@ namespace PurplePen.Mcp
                         throw new ToolException("A line needs a width, a height or both.");
                     RectangleF bounds = Geometry.RectFromPoints((float)item.X, (float)item.Y, (float)item.X + width, (float)item.Y + height);
                     return new List<LayoutPart> { new LayoutPart(SpecialKind.Line, bounds, color, VisibleLineWidth(item), width * height < 0) };
+                case "descriptions":
+                    return BuildDescriptions(item);
                 default:
-                    throw new ToolException($"Unknown type '{item.Type}'. Use text, image, table, rectangle, line or white.");
+                    throw new ToolException($"Unknown type '{item.Type}'. Use text, image, table, rectangle, line, white or descriptions.");
             }
+        }
+
+        private List<LayoutPart> BuildDescriptions(LayoutItem item)
+        {
+            if (!(item.BoxSize >= 2 && item.BoxSize <= 20))
+                throw new ToolException("boxSize must be between 2 and 20 mm.");
+            if (item.DescriptionColumns < 1 || item.DescriptionColumns > 10)
+                throw new ToolException("descriptionColumns must be between 1 and 10.");
+
+            RectangleF bounds = new RectangleF(new PointF((float)item.X, (float)item.Y), measureDescriptions((float)item.BoxSize, item.DescriptionColumns));
+            List<LayoutPart> parts = new List<LayoutPart>();
+            if (item.White)
+                parts.Add(new LayoutPart(SpecialKind.WhiteOut, bounds, SpecialColor.Black));
+            parts.Add(new LayoutPart(SpecialKind.Descriptions, bounds, SpecialColor.Black, (float)item.BoxSize, Columns: item.DescriptionColumns));
+            return parts;
         }
 
         private static float VisibleLineWidth(LayoutItem item)
@@ -258,7 +279,7 @@ namespace PurplePen.Mcp
         /// <summary>
         /// Changes the text of a text part, and its size to fit. If the font isn't installed, Roboto is used.
         /// </summary>
-        public static LayoutPart WithText(LayoutPart part, string text, RectangleF page)
+        public static LayoutPart WithText(LayoutPart part, string text, RectangleF? page = null)
         {
             using (ITextFaceMetrics metrics = Services.TextMetricsProvider.GetTextFaceMetrics(InstalledFont(part.Font), part.EmHeight, Util.GetTextEffects(part.Bold, part.Italic)))
                 return part with { Text = text, Bounds = Resize(part.Bounds, metrics.GetTextSize(text), part.Anchor, page) };
@@ -267,10 +288,11 @@ namespace PurplePen.Mcp
         /// <summary>
         /// Gets the new bounds of a text with another size.
         /// </summary>
-        /// <param name="anchor">What stays in place: 0 for the left side, 0.5 for the center, 1 for the right side. Texts in the center of the page stay there too.</param>
-        public static RectangleF Resize(RectangleF bounds, SizeF size, float anchor, RectangleF page)
+        /// <param name="anchor">What stays in place: 0 for the left side, 0.5 for the center, 1 for the right side. </param>
+        /// <param name="page">If given, texts in the center of this page stay there too.</param>
+        public static RectangleF Resize(RectangleF bounds, SizeF size, float anchor, RectangleF? page)
         {
-            if (anchor == 0 && Math.Abs(bounds.Left + bounds.Right - page.Left - page.Right) < 2 * CenterTolerance)
+            if (anchor == 0 && page is RectangleF rect && Math.Abs(bounds.Left + bounds.Right - rect.Left - rect.Right) < 2 * CenterTolerance)
                 anchor = 0.5F;
             return new RectangleF(new PointF(bounds.X + (bounds.Width - size.Width) * anchor, bounds.Y), size);
         }

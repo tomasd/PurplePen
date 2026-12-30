@@ -24,7 +24,7 @@ namespace PurplePen.Mcp
         private const float ClusterDistance = 5F;       // mm; closer objects are kept together when copied to another paper size
 
         private static readonly SpecialKind[] layoutKinds = { SpecialKind.Text, SpecialKind.Image, SpecialKind.Rectangle, SpecialKind.Ellipse,
-                                                              SpecialKind.Line, SpecialKind.WhiteOut };
+                                                              SpecialKind.Line, SpecialKind.WhiteOut, SpecialKind.Descriptions };
 
         // Get the first printed page of a course or course part.
         private PrintedPage GetPrintedPage(CourseDesignator designator)
@@ -52,13 +52,14 @@ namespace PurplePen.Mcp
 
             foreach (IGrouping<PrintedPage, CourseDesignator> group in courses.SelectMany(Parts).GroupBy(GetPrintedPage)) {
                 foreach (LayoutItem item in items) {
-                    // The size of a text with macros is different on each course.
-                    bool hasMacros = (item.Text ?? "").Contains("$(") || (item.Rows ?? Array.Empty<string[]>()).Any(row => row != null && row.Any(cell => (cell ?? "").Contains("$(")));
-                    IEnumerable<CourseDesignator[]> sharing = hasMacros ? group.Select(designator => new CourseDesignator[] { designator }) : new CourseDesignator[][] { group.ToArray() };
+                    // The size of descriptions and of a text with macros is different on each course.
+                    bool differs = item.Type.Trim().ToLowerInvariant() == "descriptions" || (item.Text ?? "").Contains("$(") || (item.Rows ?? Array.Empty<string[]>()).Any(row => row != null && row.Any(cell => (cell ?? "").Contains("$(")));
+                    IEnumerable<CourseDesignator[]> sharing = differs ? group.Select(designator => new CourseDesignator[] { designator }) : new CourseDesignator[][] { group.ToArray() };
 
                     foreach (CourseDesignator[] designators in sharing) {
                         CourseView courseView = PrintedView(designators[0]);
-                        LayoutPartBuilder builder = new LayoutPartBuilder(text => CourseFormatter.ExpandText(EventDB, courseView, text));
+                        LayoutPartBuilder builder = new LayoutPartBuilder(text => CourseFormatter.ExpandText(EventDB, courseView, text),
+                                                                          (boxSize, columns) => MeasureDescriptions(designators[0], boxSize, columns, group.Key));
                         foreach (LayoutPart built in builder.Build(item)) {
                             // The white margin around a text may be cut off.
                             LayoutPart part = built.Kind == SpecialKind.WhiteOut && item.White ? built with { Bounds = RectangleF.Intersect(built.Bounds, group.Key.Printed) } : built;
@@ -91,7 +92,7 @@ namespace PurplePen.Mcp
             Dictionary<PrintedPage, LayerColors> colors = toAdd.GroupBy(item => item.page).ToDictionary(group => group.Key, group => FindColors(group.SelectMany(item => item.courses)));
             Change(commandName, () => {
                 foreach ((PrintedPage page, CourseDesignator[] designators, LayoutPart part) in toAdd)
-                    ChangeEvent.ChangeDisplayedCourses(EventDB, AddPart(page, part with { Color = colors[page].Next(part.Color) }), designators);
+                    ChangeEvent.ChangeDisplayedCourses(EventDB, AddPart(page, designators, part with { Color = colors[page].Next(part.Color) }), designators);
             });
         }
 
@@ -106,7 +107,7 @@ namespace PurplePen.Mcp
             return CourseView.CreatePrintingCourseView(EventDB, PrintedDesignators(designator)[0]);
         }
 
-        private Id<Special> AddPart(PrintedPage page, LayoutPart part)
+        private Id<Special> AddPart(PrintedPage page, CourseDesignator[] designators, LayoutPart part)
         {
             RectangleF rect = page.ToMap(part.Bounds);
             switch (part.Kind) {
@@ -115,6 +116,9 @@ namespace PurplePen.Mcp
                     // Purple Pen stores the height of a digit instead of the font size.
                     float digitHeight = part.EmHeight * page.Ratio / BasicTextCourseObj.EmHeightToDigitHeightRatio(font, Util.GetTextEffects(part.Bold, part.Italic));
                     return ChangeEvent.AddTextSpecial(EventDB, rect, part.Text, font, part.Bold, part.Italic, part.Color, digitHeight);
+                case SpecialKind.Descriptions:
+                    // A course can have only one, so this must not be on other courses even for a moment.
+                    return ChangeEvent.AddDescription(EventDB, false, designators, new PointF(rect.Left, rect.Bottom), part.LineWidth * page.Ratio, part.Columns);
                 case SpecialKind.Image:
                     return ChangeEvent.AddImageSpecial(EventDB, rect, part.Bitmap, part.ImageData, QueryEvent.UniqueImageName(EventDB, part.ImageName));
                 case SpecialKind.Rectangle:
@@ -142,6 +146,8 @@ namespace PurplePen.Mcp
                 RectangleF bounds = RectangleF.FromLTRB(points.Min(point => point.X), points.Min(point => point.Y), points.Max(point => point.X), points.Max(point => point.Y));
                 if (courseObj is BasicTextCourseObj text)
                     bounds = text.AdjustBoundingRect(bounds);
+                else if (courseObj is DescriptionCourseObj descriptions)
+                    bounds = descriptions.rect;
                 RectangleF onPaper = page.ToPaper(bounds);
                 if (onPaper.Left <= page.Printed.Right && onPaper.Right >= page.Printed.Left && onPaper.Top <= page.Printed.Bottom && onPaper.Bottom >= page.Printed.Top)
                     yield return (courseObj.specialId, special, onPaper);
@@ -239,6 +245,11 @@ namespace PurplePen.Mcp
                         CheckOnPage(new LayoutPart(SpecialKind.Text, new RectangleF(bounds.X + dx, bounds.Y + dy, size.Width, size.Height), special.color, Text: special.text), page, designator);
                     }
                 }
+                else if (special.kind == SpecialKind.Descriptions) {
+                    float boxSize = Math.Abs(special.locations[1].X - special.locations[0].X) / sourcePage.Ratio;
+                    foreach (CourseDesignator designator in designators)
+                        CheckOnPage(new LayoutPart(SpecialKind.Descriptions, new RectangleF(new PointF(bounds.X + dx, bounds.Y + dy), MeasureDescriptions(designator, boxSize, special.numColumns, page)), SpecialColor.Black), page, designator);
+                }
             }
 
             Dictionary<PrintedPage, Dictionary<SpecialColor, SpecialColor>> colors = new Dictionary<PrintedPage, Dictionary<SpecialColor, SpecialColor>>();
@@ -287,6 +298,18 @@ namespace PurplePen.Mcp
             }
             AddParts("Copy page layout", toAdd);
             return toAdd.Count;
+        }
+
+        // Get the size of the control descriptions of a course in mm on paper. Variations can have different lengths, so get the largest size.
+        private SizeF MeasureDescriptions(CourseDesignator designator, float boxSize, int columns, PrintedPage page)
+        {
+            SizeF result = new SizeF();
+            foreach (CourseDesignator printed in PrintedDesignators(designator)) {
+                DescriptionLine[] lines = CourseFormatter.GetCourseDescription(EventDB, SymbolDB, printed, out DescriptionKind kind, out bool columnHScore);
+                RectangleF rect = new DescriptionCourseObj(Id<Special>.None, new PointF(), boxSize * page.Ratio, SymbolDB, lines, kind, columnHScore, columns).rect;
+                result = new SizeF(Math.Max(result.Width, rect.Width / page.Ratio), Math.Max(result.Height, rect.Height / page.Ratio));
+            }
+            return result;
         }
 
         // Get the size of a text object in mm on paper, as shown on a course of this event.
