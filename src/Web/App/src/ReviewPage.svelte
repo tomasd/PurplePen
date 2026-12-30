@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
   import CommentThread from './CommentThread.svelte';
   import PlanTable from './PlanTable.svelte';
+  import ControlDescription from './ControlDescription.svelte';
   import MapView from './MapView.svelte';
   import VersionForm from './VersionForm.svelte';
   import { makeLink, openReview } from './lib/api.js';
@@ -61,7 +62,7 @@
     if (!anchor || !course) return null;
     if (anchor.kind === 'control') {
       const control = course.controls.find(item => item.id === anchor.control);
-      return control && { title: anchorLabel(anchor, course), detail: control.text, shared: sharedWith(anchor, course, courses) };
+      return control && { title: anchorLabel(anchor, course), detail: control.text, control, shared: sharedWith(anchor, course, courses) };
     }
     if (anchor.kind === 'leg') {
       const leg = course.legs.find(item => item.from === anchor.from && item.to === anchor.to);
@@ -301,6 +302,7 @@
         {#if selection}
           <h2>{selection.title}</h2>
           <section class="stack">
+            {#if selection.control?.symbols}<ControlDescription control={selection.control} symbols={current.symbols} />{/if}
             {#if selection.detail}<p>{selection.detail}</p>{/if}
             {#if selection.shared.length}<p class="text-quiet">Rovnako aj: {selection.shared.join(', ')}</p>{/if}
             <wa-textarea class="label-hidden" label="Nová pripomienka" placeholder="Pripomienka" rows="3" maxlength="4000" {@attach focus} value={text} oninput={e => text = e.currentTarget.value}></wa-textarea>

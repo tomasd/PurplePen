@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { compareCourses, fingerprint, locate, sharedWith } from '../src/lib/courses.js';
+import { anchorLabel, compareCourses, fingerprint, locate, sharedWith } from '../src/lib/courses.js';
 import { decryptJson, encryptJson, importKey, newKey } from '../src/lib/crypto.js';
 import { parseLink } from '../src/lib/api.js';
 import { approvalState, buildReview } from '../src/lib/review.js';
-import { courseFacts, estimate, missesTarget, neededPace, parsePace, parseTarget } from '../src/lib/plan.js';
+import { courseFacts, estimate, missesTarget, neededPace, parsePace, parseTarget, plannedLength } from '../src/lib/plan.js';
 import { chooseLevel, planBlocks, planLevels, TILE, tileName, tilesInArea } from '../src/lib/tiles.js';
 
 const control = (id, x, y) => ({ id, kind: 'Normal', code: String(30 + id), number: id, x, y, text: '' });
@@ -79,6 +79,9 @@ describe('courses', () => {
     expect([changes.moved.length, changes.added.length, changes.removed.length]).toEqual([0, 1, 1]);
     const anchor = { kind: 'control', course: 1, control: 3, code: '33', x: 20, y: 0 };
     expect(locate(anchor, after)).toEqual({ missing: true });
+    expect(anchorLabel({ ...anchor, label: '3 (33)' }, after)).toBe('Kontrola 3 (33)');
+    // A control that was just clicked on has only an ID.
+    expect(anchorLabel({ kind: 'control', control: 3 }, after)).toBe('Kontrola 3 (99)');
     // Only the code has changed.
     expect(locate(anchor, course([{ ...control(3, 20, 0), code: '99' }]))).toEqual({ x: 20, y: 0 });
   });
@@ -110,10 +113,12 @@ describe('plan', () => {
     expect(plan.courses.get(1)).toEqual({ target: 95, pace: null });
   });
 
-  test('estimates the time from length and climb', () => {
-    const planned = { length: 10000, climb: 400 }; // 11.8 km on the flat
-    expect(estimate(planned, 300)).toEqual({ low: 53, high: 65 });
-    expect(neededPace(planned, 59)).toBeCloseTo(300);
+  test('estimates the length and the time from the pace in the terrain', () => {
+    const planned = { length: 10000, climb: 400 };
+    expect(estimate(planned, 300)).toEqual({ low: 45, high: 55 });
+    expect(plannedLength(95, 380)).toBe(15000);
+    expect(plannedLength(95, undefined)).toBeNull();
+    expect(neededPace(planned, 50)).toBeCloseTo(300);
     expect(estimate(planned, null)).toBeNull();
     expect(missesTarget({ low: 53, high: 65 }, 60)).toBeNull();
     expect(missesTarget({ low: 53, high: 65 }, 70)).toBe('short');

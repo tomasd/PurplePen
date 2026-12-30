@@ -11,7 +11,7 @@ export function controlLabel(control) {
 // The text that changes when anything important on the course changes, including its map.
 export const fingerprint = course => JSON.stringify([
   course.mapHash, course.kind, course.climb,
-  course.controls.map(control => [control.id, control.kind, control.code, control.x, control.y, control.text, control.points]),
+  course.controls.map(control => [control.id, control.kind, control.code, control.x, control.y, control.text, control.symbols, control.size, control.points]),
   course.legs.map(leg => leg.lines.map(line => [line.flagged, line.points])),
 ]);
 
@@ -46,7 +46,8 @@ export function locate(anchor, course) {
   if (!course) return { missing: true };
   if (anchor.kind === 'course') return {};
   if (anchor.kind === 'control') {
-    const control = course.controls.find(item => isSameControl(item, { ...anchor, id: anchor.control }));
+    const control = course.controls.find(item =>
+      item.id === anchor.control && (anchor.code === undefined || isSameControl(item, { ...anchor, id: item.id })));
     return control ? { x: control.x, y: control.y } : { missing: true };
   }
   const leg = course.legs.find(item => item.from === anchor.from && item.to === anchor.to);

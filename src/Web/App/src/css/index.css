@@ -8,6 +8,7 @@
 @import url('./tokens.css') layer(wa-theme-overrides);
 @import url('./global.css') layer(global);
 @import url('./composition.css') layer(composition);
+@import url('./blocks/control-description.css') layer(blocks);
 @import url('./blocks/course-list.css') layer(blocks);
 @import url('./blocks/comment.css') layer(blocks);
 @import url('./blocks/map.css') layer(blocks);

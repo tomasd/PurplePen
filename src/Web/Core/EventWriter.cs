@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Xml.Linq;
 
 namespace PurplePen.Web
 {
@@ -14,6 +15,9 @@ namespace PurplePen.Web
     /// </summary>
     public class EventWriter
     {
+        // The language of the web page.
+        private const string Language = "sk";
+
         private readonly EventDB eventDB;
         private readonly SymbolDB symbolDB;
         private readonly Textifier textifier;
@@ -27,8 +31,7 @@ namespace PurplePen.Web
             this.eventDB = eventDB;
             symbolDB = new SymbolDB(Util.GetFileInAppDirectory("symbols.xml"));
             symbolDB.Standard = eventDB.GetEvent().descriptionStandard;
-            string language = eventDB.GetEvent().descriptionLangId ?? "";
-            textifier = new Textifier(eventDB, symbolDB, symbolDB.HasLanguage(language) ? language : "en");
+            textifier = new Textifier(eventDB, symbolDB, Language);
         }
 
         /// <summary>
@@ -50,6 +53,7 @@ namespace PurplePen.Web
                 foreach (Id<Course> courseId in QueryEvent.SortedCourseIds(eventDB, true))
                     WriteCourse(json, courseId);
                 json.WriteEndArray();
+                WriteSymbols(json);
                 json.WriteEndObject();
             }
             return Encoding.UTF8.GetString(stream.ToArray());
@@ -117,6 +121,14 @@ namespace PurplePen.Web
                     json.WriteNumber("angle", Round(point.orientation));
                 }
                 json.WriteString("text", textifier.CreateTextForControl(controlView.controlId, "") ?? "");
+                if (control.kind == ControlPointKind.Normal) {
+                    json.WriteStartArray("symbols");
+                    foreach (string? symbolId in control.symbolIds)
+                        json.WriteStringValue(symbolId);
+                    json.WriteEndArray();
+                    if (control.columnFText != null)
+                        json.WriteString("size", control.columnFText);
+                }
                 json.WriteEndObject();
             }
             json.WriteEndArray();
@@ -153,6 +165,51 @@ namespace PurplePen.Web
                 json.WriteEndObject();
             }
             json.WriteEndArray();
+        }
+
+        // Write the shapes of the symbols that descriptions of controls use, as SVG paths in a square from -100 to 100.
+        // A shape without a width is filled.
+        private void WriteSymbols(Utf8JsonWriter json)
+        {
+            HashSet<string> used = eventDB.AllControlPoints.Where(control => control.kind == ControlPointKind.Normal)
+                .SelectMany(control => control.symbolIds).Where(id => id != null).ToHashSet();
+
+            json.WriteStartObject("symbols");
+            foreach (XElement symbol in XDocument.Load(symbolDB.FileName).Root!.Elements("symbol")) {
+                string id = (string)symbol.Attribute("id")!;
+                string? standards = (string?)symbol.Attribute("standard");
+                if (!used.Contains(id) || (standards != null && !standards.Split(',').Contains(symbolDB.Standard)))
+                    continue;
+                used.Remove(id);
+                json.WriteStartArray(id);
+                foreach (XElement shape in symbol.Elements().Where(element => element.Elements("point").Any())) {
+                    json.WriteStartObject();
+                    json.WriteString("path", GetPath(shape));
+                    if (shape.Attribute("thickness") is XAttribute thickness)
+                        json.WriteNumber("width", (double)thickness);
+                    if ((string?)shape.Attribute("ends") == "flat")
+                        json.WriteBoolean("flat", true);
+                    if ((string?)shape.Attribute("corners") == "sharp")
+                        json.WriteBoolean("sharp", true);
+                    json.WriteEndObject();
+                }
+                json.WriteEndArray();
+            }
+            json.WriteEndObject();
+        }
+
+        // Get the SVG path of a shape from symbols.xml. The Y axis points up there and down in SVG.
+        private static string GetPath(XElement shape)
+        {
+            List<string> points = shape.Elements("point")
+                .Select(point => FormattableString.Invariant($"{(double)point.Attribute("x")!} {-(double)point.Attribute("y")!}")).ToList();
+            string rest = string.Join(" ", points.Skip(1));
+            string name = shape.Name.LocalName;
+            if (name.EndsWith("circle")) {
+                double r = (double)shape.Attribute("radius")!;
+                return FormattableString.Invariant($"M{points[0]}m{-r} 0a{r} {r} 0 1 0 {2 * r} 0a{r} {r} 0 1 0 {-2 * r} 0z");
+            }
+            return $"M{points[0]}{(name.EndsWith("beziers") ? "C" : "L")}{rest}{(name.EndsWith("polygon") ? "z" : "")}";
         }
 
         // Write the coordinates of a point into the current object.

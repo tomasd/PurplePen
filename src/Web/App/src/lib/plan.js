@@ -1,24 +1,23 @@
 // Calculations for the plan of courses. Times are in minutes and paces in seconds per kilometer.
+// The pace is the one in the terrain. It already contains usual climb, which isn't known before the course is drawn.
 
-// One meter of climb takes as long as this many meters on the flat.
-const CLIMB_FACTOR = 4.5;
 // An estimate isn't more accurate than this, so it is shown as a range.
 const UNCERTAINTY = 0.1;
 
 export const FORMATS = { long: 'Long', middle: 'Middle', sprint: 'Šprint' };
 
-// The length on the flat that takes the same time, in kilometers.
-const flatLength = course => (course.length + CLIMB_FACTOR * (course.climb ?? 0)) / 1000;
-
 // Returns { low, high } in minutes, or null when it can't be estimated.
 export function estimate(course, pace) {
   if (!pace || !course.length) return null;
-  const minutes = flatLength(course) * pace / 60;
+  const minutes = course.length / 1000 * pace / 60;
   return { low: Math.round(minutes * (1 - UNCERTAINTY)), high: Math.round(minutes * (1 + UNCERTAINTY)) };
 }
 
+// The length that a course should have, in meters, or null.
+export const plannedLength = (target, pace) => target && pace ? target * 60 / pace * 1000 : null;
+
 // The pace that the winner needs for the target time, or null.
-export const neededPace = (course, target) => target && course.length ? target * 60 / flatLength(course) : null;
+export const neededPace = (course, target) => target && course.length ? target * 60 / (course.length / 1000) : null;
 
 // 'short' when the winner will be faster than the target, 'long' when slower, or null.
 export function missesTarget(range, target) {

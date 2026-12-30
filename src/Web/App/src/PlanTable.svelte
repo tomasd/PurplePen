@@ -2,7 +2,7 @@
   // All courses in one table, with target times. The course setter changes them, the controller only reads them.
   import PlanCell from './PlanCell.svelte';
   import { controlLabel } from './lib/courses.js';
-  import { courseFacts, estimate, formatPace, FORMATS, missesTarget, neededPace, parsePace, parseTarget } from './lib/plan.js';
+  import { courseFacts, estimate, formatPace, FORMATS, missesTarget, neededPace, parsePace, parseTarget, plannedLength } from './lib/plan.js';
 
   let { courses, plan, isSetter, status, save, onshow } = $props();
 
@@ -12,7 +12,7 @@
   const rows = $derived(courses.map(course => {
     const { target, pace } = plan.courses.get(course.id) ?? {};
     const range = estimate(course, pace);
-    return { course, target, pace, range, needed: neededPace(course, target), miss: missesTarget(range, target), ...courseFacts(course) };
+    return { course, target, pace, planned: plannedLength(target, pace), range, needed: neededPace(course, target), miss: missesTarget(range, target), ...courseFacts(course) };
   }));
   const missing = $derived(rows.filter(row => row.miss).length);
 
@@ -43,7 +43,7 @@
   <wa-radio-group orientation="horizontal" size="s" class="label-hidden" label="Typ preteku" value={plan.format} disabled={!isSetter} onchange={chooseFormat}>
     {#each Object.entries(FORMATS) as [value, name] (value)}<wa-radio appearance="button" {value}>{name}</wa-radio>{/each}
   </wa-radio-group>
-  <span class="text-quiet">Čas aj tempo patria víťazovi. Meter stúpania sa počíta ako 4,5 m po rovine.</span>
+  <span class="text-quiet">Čas aj tempo patria víťazovi. Tempo je odhad pre tento terén vrátane bežného stúpania.</span>
   {#if missing}<span class="push-end" data-tone="attention">Mimo cieľa: {missing}</span>{/if}
 </div>
 
@@ -53,9 +53,10 @@
       <tr>
         <th>Trať</th>
         <th class="numeric">Cieľ, min</th>
-        <th class="numeric">Tempo, min/km</th>
-        <th class="numeric">Odhad, min</th>
-        <th class="numeric">Dĺžka, km</th>
+        <th class="numeric">Tempo v teréne, min/km</th>
+        <th class="numeric">Plánovaná dĺžka, km</th>
+        <th class="numeric">Dĺžka trate, km</th>
+        <th class="numeric">Odhad času, min</th>
         <th class="numeric">Prevýšenie, m</th>
         <th class="numeric">Kontroly</th>
         {#if plan.format === 'long'}
@@ -69,18 +70,19 @@
       </tr>
     </thead>
     <tbody>
-      {#each rows as { course, target, pace, range, needed, miss, controls, longest, averageLeg, averageTurn } (course.id)}
+      {#each rows as { course, target, pace, planned, range, needed, miss, controls, longest, averageLeg, averageTurn } (course.id)}
         {const review = $derived(status(course))}
         <tr>
           <th><button class="text-button text-strong" onclick={() => onshow(course.id)}>{course.name}</button></th>
           {@render editable(course, 'target', 'Cieľ v minútach', target, String, parseTarget, 'numeric')}
-          {@render editable(course, 'pace', 'Tempo na kilometer', pace, formatPace, parsePace, 'text')}
+          {@render editable(course, 'pace', 'Tempo v teréne na kilometer', pace, formatPace, parsePace, 'text')}
+          <td class="numeric">{planned ? km(planned) : '–'}</td>
+          <td class="numeric">{course.length ? km(course.length) : '–'}</td>
           <td class="numeric" data-tone={miss && 'attention'}>
             {#if range}{range.low} až {range.high}
             {:else if needed}<span class="text-quiet">treba {formatPace(needed)}/km</span>
             {:else}–{/if}
           </td>
-          <td class="numeric">{course.length ? km(course.length) : '–'}</td>
           <td class="numeric">{course.climb ?? '–'}</td>
           <td class="numeric">{controls}</td>
           {#if plan.format === 'long'}
@@ -98,7 +100,7 @@
             </td>
           {/if}
           <td data-tone={review.tone}>{review.text}</td>
-          <td class="text-quiet">{[NOTE[miss], course.climb === undefined && 'bez prevýšenia'].filter(Boolean).join(', ')}</td>
+          <td class="text-quiet">{NOTE[miss]}</td>
         </tr>
       {/each}
     </tbody>

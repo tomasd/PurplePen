@@ -34,8 +34,9 @@ load anything from other servers.
 
 ## Plan
 
-One table of all courses, with a target time and a pace of the winner for each of them. The estimate is the pace multiplied by the length,
-where a meter of climb counts as 4.5 meters, plus and minus 10 %. Climb is the one written in the `.ppen` file.
+One table of all courses, with a target time and the pace of the winner in this terrain. Together they give the length to aim for
+before anything is drawn. When the course is drawn, its length and the pace give the estimated time, plus and minus 10 %.
+Climb isn't known while planning, so the pace has to contain it. The table shows the climb from the `.ppen` file only as a fact.
 
 ## How data are protected
 
@@ -58,4 +59,5 @@ the path `/api/create`, which controllers don't need, and set a rule that delete
 - Maps in PDF, and template files that an OCAD map refers to.
 - Drawing of other objects than controls and legs: descriptions, forbidden areas, water, and cuts in circles and legs.
   Crossing points, map exchanges and map issue points are drawn as circles.
-- Route choices. The estimate of the time doesn't know the terrain, only length and climb.
+- Route choices.
+- Other languages than Slovak. Descriptions of controls are in Slovak whatever language the `.ppen` file has.
