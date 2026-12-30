@@ -43,6 +43,6 @@ from another event or from an OCAD or OpenMapper map, and can replace texts on t
 They become ordinary special objects of Purple Pen, so you can edit them there.
 
 - Set the paper and print area first; the objects don't move with it.
-- Logos, legends and rotated texts of a map become images. Its white areas aren't copied.
+- Logos, legends and rotated texts of a map become images. Its white areas are copied only on request.
 - Fonts that aren't installed are replaced by Roboto.
 - A layout that exists only in a PDF or picture can be viewed with `view_map` and made again with `add_layout`.

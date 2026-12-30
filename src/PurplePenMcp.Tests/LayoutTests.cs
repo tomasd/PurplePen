@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using PurplePen;
+using PurplePen.Graphics2D;
 using PurplePen.Mcp;
 
 namespace PurplePenMcp.Tests
@@ -141,7 +142,7 @@ namespace PurplePenMcp.Tests
         public void CopyFromMapKeepsTextsAndTurnsTheRestIntoImages()
         {
             int before = Layout(course[0]).Length;
-            session.CopyLayout(TestFile("layout/layout.ocd"), null, null, new Dictionary<string, string> { ["Hi There"] = "Nový názov" }, course, out _, out _);
+            session.CopyLayout(TestFile("layout/layout.ocd"), null, null, new Dictionary<string, string> { ["Hi There"] = "Nový názov" }, course, false, out _, out _);
 
             LayoutObject[] objects = Layout(course[0]);
             Assert.That(objects.Length, Is.GreaterThan(before));
@@ -154,7 +155,7 @@ namespace PurplePenMcp.Tests
         {
             Dictionary<string, string> replace = new Dictionary<string, string> { ["Not there"] = "x" };
             int before = Layout(course[0]).Length;
-            Assert.That(Assert.Throws<ToolException>(() => session.CopyLayout(TestFile("layout/layout.ocd"), null, null, replace, course, out _, out _))!.Message, Does.Contain("Hi There"));
+            Assert.That(Assert.Throws<ToolException>(() => session.CopyLayout(TestFile("layout/layout.ocd"), null, null, replace, course, false, out _, out _))!.Message, Does.Contain("Hi There"));
             Assert.That(Layout(course[0]).Length, Is.EqualTo(before));
         }
 
@@ -163,7 +164,7 @@ namespace PurplePenMcp.Tests
         {
             double Size(float? printScale)
             {
-                session.CopyLayout(TestFile("layout/layout.ocd"), null, printScale, noReplacements, course, out _, out _);
+                session.CopyLayout(TestFile("layout/layout.ocd"), null, printScale, noReplacements, course, false, out _, out _);
                 double height = Layout(course[0]).Single(item => item.Text == "Hi There").Height;
                 session.Undo();
                 return height;
@@ -261,13 +262,181 @@ namespace PurplePenMcp.Tests
         }
 
         [Test]
+        public void BarAcrossThePageKeepsItsDistanceFromBothSides()
+        {
+            session.GetLayout(course[0], null, out PrintedPage oldPage);
+            session.AddLayout(course, new LayoutItem[] {
+                new LayoutItem("line", 10, 20, Width: oldPage.Paper.Width - 30, LineWidth: 14, Color: "0,0,0,1"),
+                new LayoutItem("text", oldPage.Paper.Width - 60, 16, Text: "Scale", SizePt: 20, Color: "0,0,0,0")
+            });
+            int[] ids = Layout(course[0]).Where(item => item.Text == "Scale" || (item.Kind == "line" && item.X == 10 && item.Y == 20)).Select(item => item.Id).ToArray();
+            Id<Course>[] other = { session.FindCourses(null)[1] };
+            session.SetPrintAreas(other, PurplePenTools.ParsePaper("A4", 7), PageOrientation(course[0]), PrintAreaPosition.FitEach);
+            HashSet<int> before = Layout(other[0]).Select(item => item.Id).ToHashSet();
+            session.CopyLayout(session, course[0], null, ids, noReplacements, other);
+
+            LayoutObject[] copied = session.GetLayout(other[0], null, out PrintedPage page).Where(item => !before.Contains(item.Id)).ToArray();
+            LayoutObject bar = copied.Single(item => item.Kind == "line"), text = copied.Single(item => item.Kind == "text");
+            Assert.That((bar.X, bar.Y), Is.EqualTo((10.0, 20.0)));
+            Assert.That(page.Paper.Width - bar.X - bar.Width, Is.EqualTo(20).Within(0.3));
+            Assert.That(page.Paper.Width - text.X, Is.EqualTo(60).Within(0.3));
+            Assert.That(text.Y, Is.EqualTo(16).Within(0.2));
+        }
+
+        [Test]
+        public void ObjectsCanBeMovedAndRemovedOnOneCourse()
+        {
+            Id<Course>[] courses = SharedPage("A3");
+            session.AddLayout(courses, new LayoutItem[] { new LayoutItem("text", 20, 15, Text: "Logo") });
+            int id = Layout(courses[0]).Single(item => item.Text == "Logo").Id;
+            Assert.That(Layout(courses[1]).Single(item => item.Text == "Logo").Id, Is.EqualTo(id));
+
+            session.MoveLayout(courses[0], null, id, 50, 40, true);
+            LayoutObject moved = Layout(courses[0]).Single(item => item.Text == "Logo"), other = Layout(courses[1]).Single(item => item.Text == "Logo");
+            Assert.That((moved.X, moved.Y, other.X, other.Y), Is.EqualTo((50.0, 40.0, 20.0, 15.0)));
+            session.Undo();
+            Assert.That(Layout(courses[0]).Single(item => item.Text == "Logo").X, Is.EqualTo(20));
+
+            session.MoveLayout(courses[0], null, id, 50, 40, false);
+            Assert.That(Layout(courses[1]).Single(item => item.Text == "Logo").X, Is.EqualTo(50));
+            Assert.Throws<ToolException>(() => session.MoveLayout(courses[0], null, id, 1, 1, false));
+
+            session.RemoveLayout(new int[] { id }, new Id<Course>[] { courses[0] });
+            Assert.That(Layout(courses[0]).Any(item => item.Text == "Logo"), Is.False);
+            Assert.That(Layout(courses[1]).Any(item => item.Text == "Logo"), Is.True);
+            session.RemoveLayout(new int[] { id }, new Id<Course>[] { courses[1] });
+            Assert.That(session.EventDB.IsSpecialPresent(new Id<Special>(id)), Is.False);
+        }
+
+        // Two courses with the same print scale and print area, which share the objects of their layout.
+        private Id<Course>[] SharedPage(string paper)
+        {
+            Id<Course>[] courses = session.FindCourses(null).GroupBy(id => session.EventDB.GetCourse(id).printScale).First(group => group.Count() > 1).Take(2).ToArray();
+            session.SetPrintAreas(courses, PurplePenTools.ParsePaper(paper, 7), null, PrintAreaPosition.Shared);
+            return courses;
+        }
+
+        [TestCase("A3")]
+        [TestCase("Letter")]
+        [TestCase("200x250")]
+        public void CoursesWithTheSamePrintAreaShareObjects(string paper)
+        {
+            foreach (float move in new float[] { 0, 3.3F, 7.7F }) {
+                Id<Course>[] courses = session.FindCourses(null).GroupBy(id => session.EventDB.GetCourse(id).printScale).MaxBy(group => group.Count()).ToArray();
+                session.SetPrintAreas(courses, PurplePenTools.ParsePaper(paper, 7), false, PrintAreaPosition.Shared, new SizeF(move, move));
+                Assert.That(session.AddLayout(courses, new LayoutItem[] { new LayoutItem("text", 20, 15, Text: "Logo") }), Is.EqualTo(1));
+            }
+        }
+
+        [Test]
+        public void MoveIsRefusedIfTheObjectWouldLeaveAnotherCourse()
+        {
+            Id<Course>[] courses = SharedPage("A3");
+            session.GetLayout(courses[0], null, out PrintedPage page);
+            session.SetPrintAreas(new Id<Course>[] { courses[1] }, PurplePenTools.ParsePaper("A4", 7), PageOrientation(courses[0]), PrintAreaPosition.Shared);
+            session.AddLayout(new Id<Course>[] { courses[0] }, new LayoutItem[] { new LayoutItem("text", page.Paper.Width / 2, page.Paper.Height / 2, Text: "Logo") });
+            int id = Layout(courses[0]).Single(item => item.Text == "Logo").Id;
+            Special shown = (Special)session.EventDB.GetSpecial(new Id<Special>(id)).Clone();
+            Assert.That(shown.courses, Has.Length.EqualTo(1));
+
+            // Show it on both courses.
+            session.CopyLayout(session, courses[0], null, new int[] { id }, noReplacements, new Id<Course>[] { courses[1] });
+            session.Undo();
+            session.EventDB.GetSpecial(new Id<Special>(id)).courses = courses.Select(course => new CourseDesignator(course)).ToArray();
+            Assert.That(Layout(courses[1]).Any(item => item.Id == id), Is.True);
+
+            Assert.Throws<ToolException>(() => session.MoveLayout(courses[0], null, id, 10, 10, false));
+            session.MoveLayout(courses[0], null, id, 10, 10, true);
+            Assert.That(Layout(courses[1]).Any(item => item.Text == "Logo"), Is.True);
+            Assert.That(Layout(courses[0]).Single(item => item.Text == "Logo").X, Is.EqualTo(10));
+        }
+
+        [Test]
+        public void TextStaysAboveABarThatMovesOnOneCourse()
+        {
+            Id<Course>[] courses = SharedPage("A3");
+            session.AddLayout(courses, new LayoutItem[] {
+                new LayoutItem("line", 10, 20, Width: 200, LineWidth: 14, Color: "0,0,0,1"),
+                new LayoutItem("text", 20, 16, Text: "Title", SizePt: 20, Color: "0,0,0,0")
+            });
+            session.MoveLayout(courses[0], null, Layout(courses[0]).Single(item => item.Kind == "line" && item.X == 10 && item.Y == 20).Id, 11, 20, true);
+            foreach (Id<Course> shown in courses) {
+                LayoutObject[] layout = Layout(shown);
+                Assert.That(layout.Single(item => item.Text == "Title").Id, Is.GreaterThan(layout.Single(item => item.Kind == "line" && item.Y == 20 && item.Width == 200).Id));
+            }
+        }
+
+        [Test]
+        public void RemovingFromACourseThatDoesNotShowTheObjectIsRefused()
+        {
+            Id<Course>[] courses = SharedPage("A3");
+            session.AddLayout(new Id<Course>[] { courses[0] }, new LayoutItem[] { new LayoutItem("text", 20, 15, Text: "Logo") });
+            int id = Layout(courses[0]).Single(item => item.Text == "Logo").Id;
+            Assert.Throws<ToolException>(() => session.RemoveLayout(new int[] { id }, new Id<Course>[] { courses[1] }));
+            session.EventDB.GetSpecial(new Id<Special>(id)).allCourses = true;
+            session.RemoveLayout(new int[] { id }, session.FindCourses(null));
+            Assert.That(session.EventDB.IsSpecialPresent(new Id<Special>(id)), Is.False);
+        }
+
+        [Test]
+        public void BarThatCannotShrinkIsRefused()
+        {
+            session.SetPrintAreas(course, PurplePenTools.ParsePaper("A3", 7), true, PrintAreaPosition.FitEach);
+            session.AddLayout(course, new LayoutItem[] { new LayoutItem("line", 104, 20, Width: 212, LineWidth: 14) });
+            int id = Layout(course[0]).Single(item => item.Kind == "line" && item.X == 104).Id;
+            Id<Course>[] other = { session.FindCourses(null)[1] };
+            session.SetPrintAreas(other, PurplePenTools.ParsePaper("A4", 7), false, PrintAreaPosition.FitEach);
+            Assert.Throws<ToolException>(() => session.CopyLayout(session, course[0], null, new int[] { id }, noReplacements, other));
+        }
+
+        [Test]
+        public void WhiteAreaAndTitleStayWithWhatTheyBelongTo()
+        {
+            session.SetPrintAreas(course, PurplePenTools.ParsePaper("A3", 7), false, PrintAreaPosition.FitEach);
+            HashSet<int> old = Layout(course[0]).Select(item => item.Id).ToHashSet();
+            session.AddLayout(course, new LayoutItem[] {
+                new LayoutItem("white", 18, 228, Width: 60, Height: 14),
+                new LayoutItem("text", 20, 232, Text: "Mapper"),
+                new LayoutItem("rectangle", 80, 100, Width: 20, Height: 138),
+                new LayoutItem("white", 8, 380, Width: 280, Height: 20),
+                new LayoutItem("line", 10, 20, Width: 277, LineWidth: 14, Color: "0,0,0,1"),
+                new LayoutItem("text", 20, 16, Text: "Title", SizePt: 20, Color: "0,0,0,0"),
+                new LayoutItem("rectangle", 20, 30, Width: 20, Height: 180)
+            });
+            int[] ids = Layout(course[0]).Select(item => item.Id).Where(id => !old.Contains(id)).ToArray();
+            Id<Course>[] other = { session.FindCourses(null)[1] };
+            session.SetPrintAreas(other, PurplePenTools.ParsePaper("A4", 7), false, PrintAreaPosition.FitEach);
+            HashSet<int> before = Layout(other[0]).Select(item => item.Id).ToHashSet();
+            session.CopyLayout(session, course[0], null, ids, noReplacements, other);
+
+            LayoutObject[] copied = Layout(other[0]).Where(item => !before.Contains(item.Id)).ToArray();
+            LayoutObject mapper = copied.Single(item => item.Text == "Mapper"), white = copied.Single(item => item.Kind == "whiteout" && item.Height == 14), strip = copied.Single(item => item.Kind == "whiteout" && item.Height == 20);
+            Assert.That(mapper.Y - white.Y, Is.EqualTo(4).Within(0.2));
+            Assert.That(strip.Width, Is.EqualTo(193).Within(0.5));
+            Assert.That(copied.Single(item => item.Text == "Title").Y - copied.Single(item => item.Kind == "line").Y, Is.EqualTo(-4).Within(0.2));
+        }
+
+        [Test]
+        public void MapMovesOnThePage()
+        {
+            Paper paper = PurplePenTools.ParsePaper("A3", 7);
+            session.GetLayout(course[0], null, out PrintedPage before);
+            PointF point = Geometry.RectCenter(before.MapRectangle);
+            session.SetPrintAreas(course, paper, null, PrintAreaPosition.FitEach, new SizeF(12, 5));
+            session.GetLayout(course[0], null, out PrintedPage after);
+            RectangleF old = before.ToPaper(new RectangleF(point, new SizeF())), moved = after.ToPaper(new RectangleF(point, new SizeF()));
+            Assert.That(moved.X - old.X, Is.EqualTo(12).Within(0.1));
+            Assert.That(moved.Y - old.Y, Is.EqualTo(5).Within(0.1));
+        }
+
+        [Test]
         public void NullsAreRefusedOrMeanTheDefault()
         {
             Assert.Throws<ToolException>(() => session.AddLayout(course, new LayoutItem[] { null! }));
             Assert.Throws<ToolException>(() => session.AddLayout(course, new LayoutItem[] { new LayoutItem(null!, 20, 20) }));
             session.AddLayout(course, new LayoutItem[] { new LayoutItem("text", 20, 20, Text: "x", Color: null!, Align: null!) });
 
-            session.CopyLayout(TestFile("layout/layout.ocd"), null, null, new Dictionary<string, string> { ["Hi There"] = null! }, course, out _, out _);
+            session.CopyLayout(TestFile("layout/layout.ocd"), null, null, new Dictionary<string, string> { ["Hi There"] = null! }, course, false, out _, out _);
             Assert.That(Layout(course[0]).Select(item => item.Text), Does.Not.Contain("Hi There"));
         }
 
@@ -275,7 +444,7 @@ namespace PurplePenMcp.Tests
         public void MultilineTextOfMapStaysCentered()
         {
             HashSet<int> before = Layout(course[0]).Select(item => item.Id).ToHashSet();
-            session.CopyLayout(TestFile("layout/text2.omap"), null, null, noReplacements, course, out _, out _);
+            session.CopyLayout(TestFile("layout/text2.omap"), null, null, noReplacements, course, false, out _, out _);
             LayoutObject[] texts = Layout(course[0]).Where(item => item.Kind == "text" && !before.Contains(item.Id)).ToArray();
 
             // The line "Centered" is right below another line of the same text.

@@ -379,8 +379,12 @@ namespace PurplePen.Mcp
         /// Sets the paper and print area of courses, as one undoable change.
         /// </summary>
         /// <param name="landscape">Page orientation, or null to choose the better one for each page.</param>
-        public void SetPrintAreas(Id<Course>[] courses, Paper paper, bool? landscape, PrintAreaPosition position)
+        /// <param name="moveMap">How far to move the map right and down on the page, in mm on paper.</param>
+        public void SetPrintAreas(Id<Course>[] courses, Paper paper, bool? landscape, PrintAreaPosition position, SizeF moveMap = default)
         {
+            if (position == PrintAreaPosition.Automatic && !moveMap.IsEmpty)
+                throw new ToolException("The map can't be moved on an automatic print area.");
+
             List<(CourseDesignator designator, RectangleF bounds, float mmPerUnit)> pages = new List<(CourseDesignator, RectangleF, float)>();
             foreach (CourseDesignator designator in courses.SelectMany(Parts))
                 pages.Add((designator, PrintedDesignators(designator).Select(CourseBounds).Aggregate(RectangleF.Union), HundredthInchToMm * ScaleRatio(designator.CourseId)));
@@ -394,10 +398,15 @@ namespace PurplePen.Mcp
                     bool useLandscape = landscape ?? IsLandscapeBetter(bounds.Size, portrait);
                     SizeF size = useLandscape ? new SizeF(portrait.Height, portrait.Width) : portrait;
 
+                    // The other way than the map moves. The map's Y axis points up.
+                    PointF center = Geometry.RectCenter(bounds);
+                    float ratio = ScaleRatio(designator.CourseId);
+                    center = new PointF(center.X - moveMap.Width * ratio, center.Y + moveMap.Height * ratio);
+
                     PrintArea printArea = new PrintArea() {
                         autoPrintArea = position == PrintAreaPosition.Automatic,
                         restrictToPageSize = true,
-                        printAreaRectangle = Geometry.RectangleFromCenterSize(Geometry.RectCenter(bounds), size),
+                        printAreaRectangle = Geometry.RectangleFromCenterSize(center, size),
                         pageWidth = paper.Width,
                         pageHeight = paper.Height,
                         pageMargins = paper.Margin,

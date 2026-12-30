@@ -39,6 +39,27 @@ namespace PurplePen.Mcp
                                    new SizeF(paper.Width * HundredthInchToMm, paper.Height * HundredthInchToMm), ScaleRatio(designator.CourseId));
         }
 
+        // Group courses and course parts that are printed on the same part of the map. Pages with the same print area can differ
+        // by a few micrometers.
+        private List<IGrouping<PrintedPage, CourseDesignator>> GroupByPage(Id<Course>[] courses)
+        {
+            List<PrintedPage> pages = new List<PrintedPage>();
+            return courses.SelectMany(Parts).GroupBy(designator => {
+                PrintedPage page = GetPrintedPage(designator);
+                PrintedPage? same = pages.Find(other => other.Paper == page.Paper && other.Ratio == page.Ratio && IsSame(other.MapRectangle, page.MapRectangle) && IsSame(other.Printed, page.Printed));
+                if (same == null)
+                    pages.Add(page);
+                return same ?? page;
+            }).ToList();
+        }
+
+        private static bool IsSame(RectangleF first, RectangleF second)
+        {
+            const float tolerance = 0.02F;
+            return Math.Abs(first.Left - second.Left) < tolerance && Math.Abs(first.Top - second.Top) < tolerance &&
+                   Math.Abs(first.Right - second.Right) < tolerance && Math.Abs(first.Bottom - second.Bottom) < tolerance;
+        }
+
         /// <summary>
         /// Adds items to the printed pages of courses, as one undoable change. Courses printed on the same part of the map share the objects.
         /// </summary>
@@ -50,7 +71,7 @@ namespace PurplePen.Mcp
 
             List<(PrintedPage page, CourseDesignator[] courses, LayoutPart part)> toAdd = new List<(PrintedPage, CourseDesignator[], LayoutPart)>();
 
-            foreach (IGrouping<PrintedPage, CourseDesignator> group in courses.SelectMany(Parts).GroupBy(GetPrintedPage)) {
+            foreach (IGrouping<PrintedPage, CourseDesignator> group in GroupByPage(courses)) {
                 foreach (LayoutItem item in items) {
                     // The size of descriptions and of a text with macros is different on each course.
                     bool differs = item.Type.Trim().ToLowerInvariant() == "descriptions" || (item.Text ?? "").Contains("$(") || (item.Rows ?? Array.Empty<string[]>()).Any(row => row != null && row.Any(cell => (cell ?? "").Contains("$(")));
@@ -181,19 +202,120 @@ namespace PurplePen.Mcp
         }
 
         /// <summary>
-        /// Removes objects of the layout from every course, as one undoable change.
+        /// Removes objects of the layout, as one undoable change.
         /// </summary>
-        public void RemoveLayout(int[] ids)
+        /// <param name="courses">Courses to remove them from, or null for all.</param>
+        public void RemoveLayout(int[] ids, Id<Course>[]? courses = null)
+        {
+            Id<Special>[] specials = FindLayout(ids);
+            foreach (Id<Special> id in specials) {
+                if (courses != null && !QueryEvent.GetSpecialDisplayedCourses(EventDB, id, true).Any(shown => !shown.IsAllControls && courses.Contains(shown.CourseId)))
+                    throw new ToolException($"Object {id.id} isn't on the given courses. Nothing was changed.");
+            }
+
+            Change("Remove page layout", () => {
+                foreach (Id<Special> id in specials) {
+                    CourseDesignator[] remaining = courses == null ? Array.Empty<CourseDesignator>() : OtherCourses(id, courses);
+                    // An object for all courses was not put on All Controls on purpose.
+                    if (remaining.Length == 0 || (EventDB.GetSpecial(id).allCourses && remaining.All(shown => shown.IsAllControls)))
+                        ChangeEvent.DeleteSpecial(EventDB, id);
+                    else
+                        ChangeEvent.ChangeDisplayedCourses(EventDB, id, remaining);
+                }
+            });
+        }
+
+        /// <summary>
+        /// Moves an object of the layout on the page of a course, as one undoable change.
+        /// </summary>
+        /// <param name="x">New left side, in mm on paper.</param>
+        /// <param name="y">New top side, in mm on paper.</param>
+        /// <param name="onlyThisCourse">Leave the object where it is on other courses.</param>
+        public void MoveLayout(Id<Course> courseId, int? part, int id, float x, float y, bool onlyThisCourse)
+        {
+            CourseDesignator designator = FindPart(courseId, part);
+            PrintedPage page = GetPrintedPage(designator);
+            (Id<Special> id, Special special, RectangleF bounds)[] found = LayoutSpecials(designator, page).Where(item => item.id.id == id).ToArray();
+            if (found.Length == 0)
+                throw new ToolException($"The page doesn't have an object {id}. Nothing was changed.");
+
+            (Id<Special> specialId, Special special, RectangleF bounds) = found[0];
+            RectangleF moved = new RectangleF(new PointF(x, y), bounds.Size);
+            CheckOnPage(new LayoutPart(special.kind, moved, SpecialColor.Black, Text: special.text ?? ""), page, designator);
+            CheckOtherPages(specialId, designator, page, x - bounds.X, y - bounds.Y, onlyThisCourse);
+            Special changed = MoveSpecial(special, page, page, x - bounds.X, y - bounds.Y);
+
+            Change("Move page layout", () => {
+                if (!onlyThisCourse || OtherCourses(specialId, new Id<Course>[] { courseId }).Length == 0) {
+                    EventDB.ReplaceSpecial(specialId, changed);
+                    return;
+                }
+
+                // The copy is drawn after existing objects, so the objects that must stay above it have to follow it.
+                int layer = DrawingLayer(special);
+                Id<Special>[] above = Parts(courseId).SelectMany(shown => LayoutSpecials(shown, GetPrintedPage(shown))).Select(item => item.id).Where(other => other.id > id && layer != 0 && DrawingLayer(EventDB.GetSpecial(other)) == layer).Distinct().OrderBy(other => other.id).ToArray();
+                SplitSpecial(specialId, courseId, changed);
+                foreach (Id<Special> other in above)
+                    SplitSpecial(other, courseId, (Special)EventDB.GetSpecial(other).Clone());
+            });
+        }
+
+        // Objects in a layer cover each other in the order of their ids; 0 if the order doesn't matter.
+        private static int DrawingLayer(Special special)
+        {
+            if (special.kind == SpecialKind.Image)
+                return 2;
+            return special.color != null && special.color.Kind == SpecialColor.ColorKind.Custom ? 1 : 0;
+        }
+
+        // Give a course its own copy of an object, drawn after the existing ones, instead of the shared one.
+        private void SplitSpecial(Id<Special> id, Id<Course> courseId, Special copy)
+        {
+            CourseDesignator[] others = OtherCourses(id, new Id<Course>[] { courseId });
+            copy.courses = QueryEvent.GetSpecialDisplayedCourses(EventDB, id, true).Where(shown => !others.Contains(shown)).ToArray();
+            copy.allCourses = false;
+            if (others.Length == 0)
+                ChangeEvent.DeleteSpecial(EventDB, id);
+            else
+                ChangeEvent.ChangeDisplayedCourses(EventDB, id, others);
+            if (copy.kind == SpecialKind.Image)
+                copy.text = QueryEvent.UniqueImageName(EventDB, copy.text);
+            EventDB.AddSpecial(copy);
+        }
+
+        // Moving an object must not make it leave the page of another course, or of another part of the course.
+        private void CheckOtherPages(Id<Special> id, CourseDesignator moved, PrintedPage movedPage, float dx, float dy, bool onlyThisCourse)
+        {
+            IEnumerable<Id<Course>> courseIds = onlyThisCourse ? new Id<Course>[] { moved.CourseId }
+                : QueryEvent.GetSpecialDisplayedCourses(EventDB, id, true).Where(shown => !shown.IsAllControls).Select(shown => shown.CourseId).Distinct();
+            foreach (CourseDesignator designator in courseIds.SelectMany(Parts).Where(other => !other.Equals(moved))) {
+                PrintedPage page = GetPrintedPage(designator);
+                RectangleF allowed = RectangleF.Inflate(page.Printed, PageTolerance, PageTolerance);
+                foreach ((Id<Special> _, Special _, RectangleF bounds) in LayoutSpecials(designator, page).Where(item => item.id == id)) {
+                    RectangleF after = bounds;
+                    after.Offset(dx * movedPage.Ratio / page.Ratio, dy * movedPage.Ratio / page.Ratio);
+                    if (allowed.Contains(bounds) && !allowed.Contains(after)) {
+                        string advice = designator.CourseId == moved.CourseId ? "All parts of a course share it." : "Use onlyThisCourse to leave it where it is there.";
+                        throw new ToolException($"The object would leave the page of {EventDB.GetCourse(designator.CourseId).name}" + (designator.AllParts ? "" : $", part {designator.Part + 1}") + $". {advice} Nothing was changed.");
+                    }
+                }
+            }
+        }
+
+        // Get the courses, except the given ones, that show an object.
+        private CourseDesignator[] OtherCourses(Id<Special> id, Id<Course>[] courses)
+        {
+            return QueryEvent.GetSpecialDisplayedCourses(EventDB, id, true).Where(shown => shown.IsAllControls || !courses.Contains(shown.CourseId)).ToArray();
+        }
+
+        private Id<Special>[] FindLayout(int[] ids)
         {
             Id<Special>[] specials = ids.Distinct().Select(id => new Id<Special>(id)).ToArray();
             foreach (Id<Special> id in specials) {
                 if (!EventDB.IsSpecialPresent(id) || !layoutKinds.Contains(EventDB.GetSpecial(id).kind))
                     throw new ToolException($"There is no layout object {id.id}. Nothing was changed.");
             }
-            Change("Remove page layout", () => {
-                foreach (Id<Special> id in specials)
-                    ChangeEvent.DeleteSpecial(EventDB, id);
-            });
+            return specials;
         }
 
         /// <summary>
@@ -233,11 +355,10 @@ namespace PurplePen.Mcp
                 return (changed, bounds, bounds.X - item.bounds.X);
             }).ToList();
 
-            List<(PrintedPage page, CourseDesignator[] courses, int index, float dx, float dy)> placed =
-                Place(objects.Select(item => (item.bounds, item.special.kind)).ToList(), sourcePage.Printed, courses);
+            List<Placement> placed = Place(objects.Select(item => (Extent(item.bounds, item.special.kind, item.special.lineWidth / sourcePage.Ratio), item.special.kind, CanStretch(item.special))).ToList(), sourcePage.Printed, courses);
 
             // Texts can be too long after a change, or because of macros, which are different on each course.
-            foreach ((PrintedPage page, CourseDesignator[] designators, int index, float dx, float dy) in placed) {
+            foreach ((PrintedPage page, CourseDesignator[] designators, int index, float dx, float dy, _) in placed) {
                 (Special special, RectangleF bounds, _) = objects[index];
                 if (special.kind == SpecialKind.Text && (special.text != found[index].special.text || special.text.Contains("$("))) {
                     foreach (CourseDesignator designator in designators) {
@@ -253,14 +374,16 @@ namespace PurplePen.Mcp
             }
 
             Dictionary<PrintedPage, Dictionary<SpecialColor, SpecialColor>> colors = new Dictionary<PrintedPage, Dictionary<SpecialColor, SpecialColor>>();
-            foreach (IGrouping<PrintedPage, CourseDesignator> group in placed.SelectMany(item => item.courses.Select(designator => (item.page, designator))).GroupBy(pair => pair.page, pair => pair.designator)) {
+            foreach (IGrouping<PrintedPage, CourseDesignator> group in placed.SelectMany(item => item.Courses.Select(designator => (page: item.Page, designator))).GroupBy(pair => pair.page, pair => pair.designator)) {
                 LayerColors newColors = FindColors(group);
                 colors[group.Key] = objects.Select(item => item.special.color).Where(color => color != null).Distinct().ToDictionary(color => color, newColors.Next);
             }
 
             Change("Copy page layout", () => {
-                foreach ((PrintedPage page, CourseDesignator[] designators, int index, float dx, float dy) in placed) {
+                foreach ((PrintedPage page, CourseDesignator[] designators, int index, float dx, float dy, float stretch) in placed) {
                     Special special = MoveSpecial(objects[index].special, sourcePage, page, dx + objects[index].dx, dy);
+                    if (stretch != 0)
+                        special.locations = StretchLine(special.locations, stretch * page.Ratio);
                     if (special.color != null)
                         special.color = colors[page][special.color];
                     if (special.kind == SpecialKind.Image)
@@ -276,11 +399,15 @@ namespace PurplePen.Mcp
         /// </summary>
         /// <param name="area">The page on the map, in mm from the top left corner of the map at the map's scale; or null for everything.</param>
         /// <param name="printScale">Scale that the old page was printed at, or null for the scale of the map.</param>
+        /// <param name="copyWhiteAreas">Copy white areas too. They usually hide parts of the old map, or the map under texts.</param>
         /// <param name="missingFonts">Fonts that aren't installed and were replaced by Roboto.</param>
-        /// <param name="whiteAreas">White areas of the old page, in mm on paper. They aren't copied, because they usually hide parts of the old map.</param>
-        public int CopyLayout(string mapFileName, RectangleF? area, float? printScale, IReadOnlyDictionary<string, string> replace, Id<Course>[] courses, out string[] missingFonts, out List<RectangleF> whiteAreas)
+        /// <param name="whiteAreas">White areas of the old page, in mm on paper.</param>
+        public int CopyLayout(string mapFileName, RectangleF? area, float? printScale, IReadOnlyDictionary<string, string> replace, Id<Course>[] courses, bool copyWhiteAreas, out string[] missingFonts, out List<RectangleF> whiteAreas)
         {
             List<LayoutPart> parts = MapLayoutReader.Read(mapFileName, area, printScale, out SizeF sourcePage, out whiteAreas);
+
+            if (copyWhiteAreas)
+                parts.InsertRange(0, whiteAreas.Select(area => new LayoutPart(SpecialKind.WhiteOut, area, SpecialColor.Black)));
 
             CheckReplacements(replace, parts.Where(part => part.Kind == SpecialKind.Text).Select(part => part.Text));
             missingFonts = parts.Where(part => part.Kind == SpecialKind.Text && !Services.TextMetricsProvider.TextFaceIsInstalled(part.Font)).Select(part => part.Font).Distinct().ToArray();
@@ -289,9 +416,15 @@ namespace PurplePen.Mcp
                          .Select(part => part.Kind == SpecialKind.Text ? LayoutPartBuilder.WithText(part, Replace(replace, part.Text), new RectangleF(new PointF(), sourceSize)) : part).ToList();
 
             List<(PrintedPage, CourseDesignator[], LayoutPart)> toAdd = new List<(PrintedPage, CourseDesignator[], LayoutPart)>();
-            foreach ((PrintedPage page, CourseDesignator[] designators, int index, float dx, float dy) in Place(parts.Select(part => (part.Bounds, part.Kind)).ToList(), new RectangleF(new PointF(), sourcePage), courses)) {
+            foreach ((PrintedPage page, CourseDesignator[] designators, int index, float dx, float dy, float stretch) in Place(parts.Select(part => (Extent(part.Bounds, part.Kind, part.LineWidth), part.Kind, true)).ToList(), new RectangleF(new PointF(), sourcePage), courses)) {
                 RectangleF bounds = parts[index].Bounds;
                 bounds.Offset(dx, dy);
+                bounds.Width += stretch;
+                if (parts[index].Kind == SpecialKind.WhiteOut) {
+                    bounds.Intersect(page.Printed);
+                    if (bounds.Width <= 0 || bounds.Height <= 0)
+                        continue;
+                }
                 LayoutPart moved = parts[index] with { Bounds = bounds };
                 CheckOnPage(moved, page, designators[0]);
                 toAdd.Add((page, designators, moved));
@@ -342,34 +475,96 @@ namespace PurplePen.Mcp
             return text;
         }
 
-        // Decide where on the pages of courses to put the objects of an old page. Returns how far each object moves, in mm on paper.
-        private List<(PrintedPage page, CourseDesignator[] courses, int index, float dx, float dy)> Place(List<(RectangleF bounds, SpecialKind kind)> objects, RectangleF oldPage, Id<Course>[] courses)
+        // Where an object of an old page goes on a new one: how far it moves, and how much longer it gets, in mm on paper.
+        private sealed record Placement(PrintedPage Page, CourseDesignator[] Courses, int Index, float Dx, float Dy, float Stretch = 0);
+
+        // Decide where on the pages of courses to put the objects of an old page.
+        private List<Placement> Place(List<(RectangleF bounds, SpecialKind kind, bool canStretch)> objects, RectangleF oldPage, Id<Course>[] courses)
         {
             if (objects.Count == 0)
                 throw new ToolException("There is nothing to copy.");
 
-            // White areas often lie under several unrelated things, so they don't connect them.
-            List<List<int>> clusters = objects.Select((item, index) => (item, index)).Where(pair => pair.item.kind == SpecialKind.WhiteOut).Select(pair => new List<int> { pair.index }).ToList();
-            List<int> others = Enumerable.Range(0, objects.Count).Where(i => objects[i].kind != SpecialKind.WhiteOut).ToList();
-            clusters.AddRange(Clusters(others.Select(i => objects[i].bounds).ToList()).Select(cluster => cluster.Select(i => others[i]).ToList()));
+            // White areas often lie under several unrelated things, and bars across the page too, so they don't connect them.
+            List<int> bars = Enumerable.Range(0, objects.Count).Where(i => IsBar(objects, i, oldPage)).ToList();
+            List<int> whiteAreas = Enumerable.Range(0, objects.Count).Where(i => objects[i].kind == SpecialKind.WhiteOut).Except(bars).ToList();
+            List<int> others = Enumerable.Range(0, objects.Count).Except(whiteAreas).Except(bars).ToList();
+            List<List<int>> clusters = Clusters(others.Select(i => objects[i].bounds).ToList()).Select(cluster => cluster.Select(i => others[i]).ToList()).ToList();
 
-            List<(PrintedPage, CourseDesignator[], int index, float, float)> result = new List<(PrintedPage, CourseDesignator[], int, float, float)>();
-            foreach (IGrouping<PrintedPage, CourseDesignator> group in courses.SelectMany(Parts).GroupBy(GetPrintedPage)) {
+            List<Placement> result = new List<Placement>();
+            foreach (IGrouping<PrintedPage, CourseDesignator> group in GroupByPage(courses)) {
                 RectangleF newPage = group.Key.Printed;
                 CourseDesignator[] designators = group.ToArray();
-                List<(PrintedPage, CourseDesignator[], int index, float, float)> onPage = new List<(PrintedPage, CourseDesignator[], int, float, float)>();
-                foreach (List<int> cluster in clusters) {
+                List<Placement> onPage = new List<Placement>();
+                List<List<int>> toMove = new List<List<int>>(clusters);
+                foreach (int bar in bars) {
+                    // Both ends stay at the same distance from their side of the page.
+                    RectangleF bounds = objects[bar].bounds;
+                    float left = Math.Max(bounds.Left + newPage.Left - oldPage.Left, newPage.Left), right = Math.Min(bounds.Right + newPage.Right - oldPage.Right, newPage.Right);
+                    if (right - left > newPage.Width / 2)
+                        onPage.Add(new Placement(group.Key, designators, bar, left - bounds.Left, Shift(bounds.Top, bounds.Bottom, oldPage.Top, oldPage.Bottom, newPage.Top, newPage.Bottom), right - left - bounds.Width));
+                    else
+                        toMove.Add(new List<int> { bar });
+                }
+
+                List<Placement> stretched = onPage.ToList();
+                foreach (List<int> cluster in toMove) {
                     RectangleF bounds = cluster.Select(i => objects[i].bounds).Aggregate(RectangleF.Union);
                     if (bounds.Width > newPage.Width + PageTolerance || bounds.Height > newPage.Height + PageTolerance)
-                        throw new ToolException(FormattableString.Invariant($"A part of the layout is {bounds.Width:0.#} x {bounds.Height:0.#} mm, but only {newPage.Width:0.#} x {newPage.Height:0.#} mm is printed on the page of {EventDB.GetCourse(designators[0].CourseId).name}. Use smaller margins, larger paper or copy only a smaller area of a map. Nothing was changed."));
+                        throw new ToolException(FormattableString.Invariant($"A part of the layout is {bounds.Width:0.#} x {bounds.Height:0.#} mm, but only {newPage.Width:0.#} x {newPage.Height:0.#} mm is printed on the page of {EventDB.GetCourse(designators[0].CourseId).name}. ") +
+                                                "Use smaller margins, larger paper, or for a map a higher printScale, which makes everything smaller, or a smaller area. Nothing was changed.");
                     float dx = Shift(bounds.Left, bounds.Right, oldPage.Left, oldPage.Right, newPage.Left, newPage.Right);
                     float dy = Shift(bounds.Top, bounds.Bottom, oldPage.Top, oldPage.Bottom, newPage.Top, newPage.Bottom);
-                    onPage.AddRange(cluster.Select(i => (group.Key, designators, i, dx, dy)));
+                    // What lies on a bar, such as a title, moves up or down with it.
+                    Placement? under = stretched.Find(bar => cluster.Any(i => objects[i].bounds.IntersectsWith(objects[bar.Index].bounds)));
+                    if (under != null)
+                        dy = Math.Clamp(under.Dy, Math.Min(newPage.Top - bounds.Top, newPage.Bottom - bounds.Bottom), Math.Max(newPage.Top - bounds.Top, newPage.Bottom - bounds.Bottom));
+                    onPage.AddRange(cluster.Select(i => new Placement(group.Key, designators, i, dx, dy)));
+                }
+
+                List<Placement> placed = onPage.Where(item => item.Stretch == 0).ToList();
+                foreach (int white in whiteAreas) {
+                    // A white area moves with what it is mostly under.
+                    RectangleF bounds = objects[white].bounds;
+                    Placement? above = placed.Where(item => CommonArea(objects[item.Index].bounds, bounds) > 0).MaxBy(item => CommonArea(objects[item.Index].bounds, bounds));
+                    onPage.Add(new Placement(group.Key, designators, white, above?.Dx ?? Shift(bounds.Left, bounds.Right, oldPage.Left, oldPage.Right, newPage.Left, newPage.Right),
+                                             above?.Dy ?? Shift(bounds.Top, bounds.Bottom, oldPage.Top, oldPage.Bottom, newPage.Top, newPage.Bottom)));
                 }
                 // Keep the drawing order.
-                result.AddRange(onPage.OrderBy(item => item.index));
+                result.AddRange(onPage.OrderBy(item => item.Index));
             }
             return result;
+        }
+
+        private static float CommonArea(RectangleF first, RectangleF second)
+        {
+            RectangleF common = RectangleF.Intersect(first, second);
+            return common.Width * common.Height;
+        }
+
+        // Can an object get longer by moving its right side?
+        private static bool CanStretch(Special special)
+        {
+            float left = special.locations.Min(point => point.X), right = special.locations.Max(point => point.X);
+            return special.kind == SpecialKind.Line ? special.locations.Length == 2 : special.locations.All(point => point.X == left || point.X == right);
+        }
+
+        // Is this a horizontal line or white strip across most of the page, such as the background of a title? Lines of a table don't count.
+        private static bool IsBar(List<(RectangleF bounds, SpecialKind kind, bool canStretch)> objects, int index, RectangleF page)
+        {
+            (RectangleF bounds, SpecialKind kind, bool canStretch) = objects[index];
+            float middle = (page.Left + page.Right) / 2;
+            if (!canStretch || (kind != SpecialKind.Line && kind != SpecialKind.WhiteOut) || bounds.Width <= page.Width / 2 || bounds.Height >= bounds.Width / 5 || bounds.Left >= middle || bounds.Right <= middle)
+                return false;
+            return kind == SpecialKind.WhiteOut || !objects.Any(other => (other.kind == SpecialKind.Rectangle && RectangleF.Inflate(other.bounds, 1, 1).Contains(bounds)) ||
+                                                                         (other.kind == SpecialKind.Line && other.bounds.Height > 5 * other.bounds.Width && RectangleF.Inflate(other.bounds, 1, 1).IntersectsWith(bounds)));
+        }
+
+        // Get the area that an object covers. The bounds of a line don't include its width.
+        private static RectangleF Extent(RectangleF bounds, SpecialKind kind, float lineWidth)
+        {
+            if (kind != SpecialKind.Line)
+                return bounds;
+            return RectangleF.Inflate(bounds, bounds.Width < PageTolerance ? lineWidth / 2 : 0, bounds.Height < PageTolerance ? lineWidth / 2 : 0);
         }
 
         // Group rectangles that touch or almost touch each other. The indices in each group are in the original order, which is the drawing order.
@@ -397,6 +592,13 @@ namespace PurplePen.Mcp
             if (stop - start <= newStop - newStart)
                 shift = Math.Clamp(shift, newStart - start, newStop - stop);
             return shift;
+        }
+
+        // Move the right end of a line.
+        private static PointF[] StretchLine(PointF[] ends, float distance)
+        {
+            float right = ends.Max(point => point.X);
+            return ends.Select(point => point.X == right ? new PointF(point.X + distance, point.Y) : point).ToArray();
         }
 
         // Create a copy of a special for another page, moved by the given mm on paper.

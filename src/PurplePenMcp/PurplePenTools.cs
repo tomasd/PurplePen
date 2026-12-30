@@ -184,13 +184,17 @@ namespace PurplePen.Mcp
             [Description("Paper size: A3, A4, A5, Letter, or width x height in mm such as 210x297.")] string paper = "A4",
             [Description("portrait, landscape, or auto to choose for each page.")] string orientation = "auto",
             [Description("Margin on each side in mm.")] double marginMm = 7,
-            [Description("fit: centered on each course. shared: the same center for all the given courses. automatic: Purple Pen moves the area when the course changes.")] string position = "fit")
+            [Description("fit: centered on each course. shared: the same center for all the given courses. automatic: Purple Pen moves the area when the course changes.")] string position = "fit",
+            [Description("Move the map this far right on the page from the centered position, in mm on paper; negative is left.")] double moveMapRightMm = 0,
+            [Description("Move the map this far down on the page, in mm on paper; negative is up.")] double moveMapDownMm = 0)
         {
             return RunAsync(() => {
                 Id<Course>[] courseIds = Session.FindCourses(courses);
                 if (courseIds.Length == 0)
                     throw new ToolException("The event has no courses.");
-                Session.SetPrintAreas(courseIds, ParsePaper(paper, marginMm), ParseOrientation(orientation), ParsePosition(position));
+                if (!(Math.Abs(moveMapRightMm) <= 1000 && Math.Abs(moveMapDownMm) <= 1000))
+                    throw new ToolException("The map can be moved by 1000 mm at most.");
+                Session.SetPrintAreas(courseIds, ParsePaper(paper, marginMm), ParseOrientation(orientation), ParsePosition(position), new SizeF((float)moveMapRightMm, (float)moveMapDownMm));
                 foundDetails.Clear();
                 return Json(Session.GetPrintAreas(courseIds));
             });
@@ -236,7 +240,7 @@ namespace PurplePen.Mcp
 
         [McpServerTool(Name = "copy_layout", OpenWorld = false, Destructive = false)]
         [Description("Copies the page layout of an old file to courses: titles, logos, tables, legends. The old file can be an event (.ppen) or an OCAD or OpenMapper map. " +
-                     "Texts stay editable and can be replaced; logos of maps become images. Texts and logos outside of area are left out, other things are cropped. White areas aren't copied, because they usually hide parts of the old map; where texts now lie on the map, add white areas with add_layout. Things keep their size and distance from the nearest sides of the page. " +
+                     "Texts stay editable and can be replaced; logos of maps become images. Texts and logos outside of area are left out, other things are cropped. Bars across the page get longer or shorter with it. White areas of a map are copied only with copyWhiteAreas. Things keep their size and distance from the nearest sides of the page. " +
                      "Set the paper and print area first, look at the old file with view_map or get_layout, and check the result with render. For a layout on a PDF or picture, use view_map and add_layout.")]
         public Task<string> CopyLayout(
             [Description("Full path of the old file.")] string path,
@@ -245,8 +249,9 @@ namespace PurplePen.Mcp
             [Description("For an event: the course to copy from. Omit for the first one.")] string? fromCourse = null,
             [Description("For an event: the part of a course with map exchanges, from 1.")] int? fromPart = null,
             [Description("For an event: ids of the objects to copy, or omit for all except white areas and slanted lines.")] int[]? ids = null,
-            [Description("For a map: scale that the old page was printed at, if not the scale of the map. For example 15000.")] double? printScale = null,
-            [Description("For a map: the old page as x, y, width and height in mm, as view_map measures them. Omit to copy everything.")] double[]? area = null)
+            [Description("For a map: scale that the old page was printed at, if not the scale of the map. For example 15000. A higher one makes the layout smaller.")] double? printScale = null,
+            [Description("For a map: the old page as x, y, width and height in mm, as view_map measures them. Omit to copy everything.")] double[]? area = null,
+            [Description("For a map: copy white areas too. They hide the map under texts, but can also hide parts of the old map that are elsewhere on the new one, so check with render.")] bool copyWhiteAreas = false)
         {
             return RunAsync(async () => {
                 string fullPath = FullPath(path);
@@ -266,9 +271,9 @@ namespace PurplePen.Mcp
                     throw new ToolException("File not found: " + fullPath);
                 if (printScale != null && !(printScale >= 100 && printScale <= 100000))
                     throw new ToolException("printScale must be between 100 and 100000.");
-                int added = Session.CopyLayout(fullPath, ParseArea(area), (float?)printScale, replace, courseIds, out string[] missingFonts, out List<RectangleF> whiteAreas);
+                int added = Session.CopyLayout(fullPath, ParseArea(area), (float?)printScale, replace, courseIds, copyWhiteAreas, out string[] missingFonts, out List<RectangleF> whiteAreas);
                 return Json(new { objectsAdded = added, fontsReplacedByRoboto = missingFonts.Length > 0 ? missingFonts : null,
-                    notCopiedWhiteAreas = whiteAreas.Select(rect => new { x = Math.Round(rect.X, 1), y = Math.Round(rect.Y, 1), width = Math.Round(rect.Width, 1), height = Math.Round(rect.Height, 1) }) });
+                    notCopiedWhiteAreas = copyWhiteAreas ? null : whiteAreas.Select(rect => new { x = Math.Round(rect.X, 1), y = Math.Round(rect.Y, 1), width = Math.Round(rect.Width, 1), height = Math.Round(rect.Height, 1) }) });
             });
         }
 
@@ -300,14 +305,34 @@ namespace PurplePen.Mcp
         }
 
         [McpServerTool(Name = "remove_layout", OpenWorld = false, Destructive = true)]
-        [Description("Removes texts, images, control descriptions, lines, rectangles and white areas from every course that shows them.")]
-        public Task<string> RemoveLayout([Description("Ids from get_layout.")] int[] ids)
+        [Description("Removes texts, images, control descriptions, lines, rectangles and white areas from courses.")]
+        public Task<string> RemoveLayout(
+            [Description("Ids from get_layout.")] int[] ids,
+            [Description("Names of courses to remove them from, or omit for every course that shows them.")] string[]? courses = null)
         {
             return RunAsync(() => {
                 if (ids == null || ids.Length == 0)
                     throw new ToolException("Give at least one id.");
-                Session.RemoveLayout(ids);
+                Session.RemoveLayout(ids, courses == null || courses.Length == 0 ? null : Session.FindCourses(courses));
                 return "Removed.";
+            });
+        }
+
+        [McpServerTool(Name = "move_layout", OpenWorld = false, Destructive = false)]
+        [Description("Moves a text, image, the control descriptions, a line, rectangle or white area to another place on the page. It moves on all parts of a course. With onlyThisCourse, objects can get new ids.")]
+        public Task<string> MoveLayout(
+            [Description("Name of a course that shows it.")] string course,
+            [Description("Id from get_layout.")] int id,
+            [Description("New left side, in mm from the left edge of the paper.")] double x,
+            [Description("New top side, in mm from the top edge of the paper.")] double y,
+            [Description("Leave it where it is on other courses that show it.")] bool onlyThisCourse = false,
+            [Description("For a course with map exchanges, the part, from 1.")] int? part = null)
+        {
+            return RunAsync(() => {
+                if (!(Math.Abs(x) <= 5000 && Math.Abs(y) <= 5000))
+                    throw new ToolException("x and y must be reasonable numbers in mm.");
+                Session.MoveLayout(Session.FindCourses(new string[] { course })[0], part, id, (float)x, (float)y, onlyThisCourse);
+                return "Moved.";
             });
         }
 
