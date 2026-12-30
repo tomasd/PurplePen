@@ -9,6 +9,8 @@
 .map .course .area { fill: transparent; stroke: none; }
 .map .course:hover .hit, .map .course[data-selected='true'] .hit { stroke: color-mix(in srgb, var(--wa-color-brand-fill-loud) 35%, transparent); }
 .map .course:hover .area, .map .course[data-selected='true'] .area, .map .course:focus-visible .area { fill: color-mix(in srgb, var(--wa-color-brand-fill-loud) 28%, transparent); }
+.map .drawings { color: var(--color-course); stroke-width: 0; }
+.map .drawing-text { stroke: none; white-space: pre; }
 .map .number { fill: var(--color-course); stroke: var(--color-map-paper); stroke-width: 3; paint-order: stroke; }
 .map .previous { fill: none; stroke: var(--color-course-previous); stroke-width: 2; stroke-dasharray: 5 4; }
 .map .previous text { fill: var(--color-course-previous); stroke: none; }

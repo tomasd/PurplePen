@@ -39,9 +39,9 @@ async function renderTiles(core, { left, top, pixelsPerMm, tile, count }) {
 }
 
 const functions = {
-  readEvent: (core, data) => {
-    core.WriteFile('event/event.ppen', data);
-    return JSON.parse(core.ReadEvent('event/event.ppen'));
+  readEvent: (core, name, data) => {
+    core.WriteFile(`event/${name}`, data);
+    return JSON.parse(core.ReadEvent(`event/${name}`));
   },
   loadMap: (core, name, data, type, dpi) => {
     core.WriteFile(`event/${name}`, data);

@@ -57,7 +57,6 @@ the path `/api/create`, which controllers don't need, and set a rule that delete
 ## Not supported yet
 
 - Maps in PDF, and template files that an OCAD map refers to.
-- Drawing of other objects than controls and legs: descriptions, forbidden areas, water, and cuts in circles and legs.
-  Crossing points, map exchanges and map issue points are drawn as circles.
+- Description sheets and images on the course. Descriptions of controls are in the panel.
 - Route choices.
 - Other languages than Slovak. Descriptions of controls are in Slovak whatever language the `.ppen` file has.

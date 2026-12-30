@@ -8,11 +8,15 @@ export function controlLabel(control) {
   return control.number ? `${control.number} (${control.code})` : control.code;
 }
 
-// The text that changes when anything important on the course changes, including its map.
+const optional = value => value === undefined ? [] : [value];
+
+// The text that changes when anything important on the course changes, including its map. Approvals keep it, so what was added to it
+// later is there only when a course has it.
 export const fingerprint = course => JSON.stringify([
   course.mapHash, course.kind, course.climb,
-  course.controls.map(control => [control.id, control.kind, control.code, control.x, control.y, control.text, control.symbols, control.size, control.points]),
-  course.legs.map(leg => leg.lines.map(line => [line.flagged, line.points])),
+  course.controls.map(control => [control.id, control.kind, control.code, control.x, control.y, control.text, control.symbols, control.size, control.points, ...optional(control.drawing)]),
+  course.legs.map(leg => leg.lines.map(line => [line.flagged, line.points, ...optional(line.hidden)])),
+  ...optional(course.objects),
 ]);
 
 // Purple Pen can give the ID of a deleted control to a new one. Then both the code and the place are different.
@@ -22,7 +26,7 @@ const distance = (a, b, mapScale) => Math.round(Math.hypot(a.x - b.x, a.y - b.y)
 
 // Compares two versions of a course. Returns null when they are the same.
 export function compareCourses(before, after, mapScale) {
-  if (!before) return { isNew: true, added: [], removed: [], moved: [], reordered: false, newMap: false };
+  if (!before) return { isNew: true, added: [], removed: [], moved: [], reordered: false, newObjects: false, newMap: false };
   if (fingerprint(before) === fingerprint(after)) return null;
 
   const old = new Map(before.controls.map(control => [control.id, control]));
@@ -37,6 +41,7 @@ export function compareCourses(before, after, mapScale) {
       .map(control => ({ control, from: old.get(control.id), meters: distance(old.get(control.id), control, mapScale) }))
       .filter(({ control, from }) => control.x !== from.x || control.y !== from.y),
     reordered: kept(before, current) !== kept(after, old),
+    newObjects: String(before.objects) !== String(after.objects),
     newMap: before.mapHash !== after.mapHash,
   };
 }

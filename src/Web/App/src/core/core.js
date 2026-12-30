@@ -32,6 +32,6 @@ function call(name, ...args) {
   });
 }
 
-export const readEvent = data => call('readEvent', data);
+export const readEvent = (name, data) => call('readEvent', name, data);
 export const loadMap = (name, data, type, dpi) => call('loadMap', name, data, type, dpi);
 export const renderTiles = options => call('renderTiles', options);

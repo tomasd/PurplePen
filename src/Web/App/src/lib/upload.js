@@ -12,8 +12,8 @@ async function digest(data) {
 }
 
 export async function openEventFile(file) {
-  const event = await readEvent(new Uint8Array(await file.arrayBuffer()));
-  if (event.courses.length === 0) throw new Error('V súbore nie sú žiadne trate.');
+  const event = await readEvent(file.name, new Uint8Array(await file.arrayBuffer()));
+  if (event.courses.length === 0) throw new Error('V súbore nie sú žiadne trate.');
   return event;
 }
 
@@ -30,7 +30,7 @@ async function uploadMap(review, event, mapFile, data, onProgress) {
 
   try {
     for (const [index, block] of blocks.entries()) {
-      onProgress('Kreslím a šifrujem mapu', index / blocks.length);
+      onProgress('Kreslím a šifrujem mapu', index / blocks.length);
       for (const { x, y, blob } of await renderTiles(block)) {
         const name = tileName(block.level, block.column + x, block.row + y);
         tiles.push(name);

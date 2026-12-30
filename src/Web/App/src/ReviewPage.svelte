@@ -295,7 +295,7 @@
       </aside>
 
       {#key current.map.id}
-        <MapView bind:this={mapView} map={current.map} {course} changes={showChanges ? changes : null} {pins} selected={anchor} {loadTile} onselect={select} onpin={id => showComment(id, false)} />
+        <MapView bind:this={mapView} map={current.map} {course} drawings={current.drawings} changes={showChanges ? changes : null} {pins} selected={anchor} {loadTile} onselect={select} onpin={id => showComment(id, false)} />
       {/key}
 
       <aside class="rail">
@@ -322,8 +322,9 @@
             {#each changes.moved as { control, meters } (control.id)}<p>{controlLabel(control)} posunutá o {meters} m</p>{/each}
             {#each changes.added as control (control.id)}<p>{controlLabel(control)} pridaná</p>{/each}
             {#each changes.removed as control (control.id)}<p>{controlLabel(control)} odstránená</p>{/each}
+            {#if changes.newObjects}<p>Zmenené zakázané oblasti, priechody alebo iné značky</p>{/if}
             {#if changes.reordered}<p>Zmenené poradie kontrol</p>{/if}
-            {#if !changes.isNew && !changes.moved.length && !changes.added.length && !changes.removed.length && !changes.reordered && !changes.newMap}<p>Zmenený kód, popis, prevýšenie alebo kreslenie úsekov.</p>{/if}
+            {#if !changes.isNew && !changes.moved.length && !changes.added.length && !changes.removed.length && !changes.reordered && !changes.newObjects && !changes.newMap}<p>Zmenený kód, popis, prevýšenie alebo kreslenie úsekov.</p>{/if}
             {#if !changes.isNew}<wa-checkbox size="s" checked={showChanges} onchange={e => showChanges = e.currentTarget.checked}>Ukázať pôvodné miesta na mape</wa-checkbox>{/if}
           </section>
         {/if}

@@ -104,6 +104,21 @@ describe('courses', () => {
   });
 });
 
+describe('other objects of a course', () => {
+  const course = { controls: [], legs: [], mapHash: 'x' };
+
+  test('their change is found, and a course without them is the same as an old version', () => {
+    expect(fingerprint({ ...course, objects: ['a'] })).not.toBe(fingerprint(course));
+    expect(compareCourses({ ...course, objects: ['a'] }, { ...course, objects: ['a', 'b'] }, 10000)).toMatchObject({ newObjects: true, reordered: false });
+    expect(compareCourses(course, { ...course }, 10000)).toBeNull();
+  });
+
+  test('an approval from before drawings were added is still valid', () => {
+    const plain = { ...course, kind: 'Normal', controls: [{ id: 1, kind: 'Normal', code: '31', x: 1, y: 2, text: '' }], legs: [{ lines: [{ flagged: false, points: [0, 0, 1, 1] }] }] };
+    expect(fingerprint(plain)).toBe('["x","Normal",null,[[1,"Normal","31",1,2,"",null,null,null]],[[[false,[0,0,1,1]]]]]');
+  });
+});
+
 describe('plan', () => {
   test('quick changes of one course are put together, and only the course setter makes them', () => {
     const { plan } = buildReview([

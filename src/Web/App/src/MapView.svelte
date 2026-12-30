@@ -1,10 +1,11 @@
 <script>
   // Shows the map with one course. Positions are in millimeters on the map; "view" says which of them is in the middle.
   import { untrack } from 'svelte';
+  import Drawing from './Drawing.svelte';
   import { controlLabel } from './lib/courses.js';
   import { chooseLevel, tilesInArea } from './lib/tiles.js';
 
-  let { map, course, changes, pins, selected, loadTile, onselect, onpin } = $props();
+  let { map, course, drawings = {}, changes, pins, selected, loadTile, onselect, onpin } = $props();
 
   const MAX_SCALE = 40;
   let width = $state(0);
@@ -133,6 +134,8 @@
     && anchor.from === selected.from && anchor.to === selected.to;
   const controlAnchor = control => ({ kind: 'control', control: control.id });
   const legAnchor = leg => ({ kind: 'leg', from: leg.from, to: leg.to });
+  // Drawings are in millimeters.
+  const toScreen = $derived(view && `translate(${width / 2 - view.x * view.scale} ${height / 2 + view.y * view.scale}) scale(${view.scale})`);
   // A control that is visited twice is drawn once.
   const controls = $derived([...new Map(course.controls.map(control => [control.id, control])).values()]);
 </script>
@@ -148,6 +151,10 @@
       {/if}
     {/each}
     <svg {width} {height}>
+      <g class="drawings" transform={toScreen}>
+        {#each course.objects ?? [] as key, index (index)}<Drawing shapes={drawings[key]} id="object-{index}" />{/each}
+      </g>
+
       {#each changes?.moved ?? [] as { from, control } (control.id)}
         <g class="previous">
           <circle cx={sx(from.x)} cy={sy(from.y)} r={(from.radius ?? 2.7) * view.scale} />
@@ -165,10 +172,12 @@
         {const anchor = $derived(legAnchor(leg))}
         <g class="course" data-selected={isSelected(anchor)} role="button" tabindex="-1" aria-label="Úsek"
           onclick={choose(() => onselect(anchor))} onkeydown={byKey(() => onselect(anchor))}>
-          {#each leg.lines as { flagged, points }, part (part)}
+          {#each leg.lines as { flagged, points, hidden }, part (part)}
             <polyline class="hit" points={linePoints(points)} />
-            <polyline points={linePoints(points)} stroke-width={line}
-              stroke-dasharray={flagged ? `${2 * view.scale} ${0.5 * view.scale}` : null} />
+            {#if !hidden}
+              <polyline points={linePoints(points)} stroke-width={line}
+                stroke-dasharray={flagged ? `${2 * view.scale} ${0.5 * view.scale}` : null} />
+            {/if}
           {/each}
         </g>
       {/each}
@@ -179,7 +188,9 @@
         <g class="course" data-selected={isSelected(anchor)} role="button" tabindex="0" aria-label={controlLabel(control)}
           onclick={choose(() => onselect(anchor))} onkeydown={byKey(() => onselect(anchor))} stroke-width={line}>
           <circle class="area" cx={sx(control.x)} cy={sy(control.y)} r={Math.max(radius * view.scale, 14)} />
-          {#if control.kind === 'Start'}
+          {#if control.drawing}
+            <g class="drawings" transform={toScreen}><Drawing shapes={drawings[control.drawing]} id="control-{control.id}" /></g>
+          {:else if control.kind === 'Start'}
             <polygon points={triangle(control, radius)} />
           {:else}
             <circle cx={sx(control.x)} cy={sy(control.y)} r={radius * view.scale} />

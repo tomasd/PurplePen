@@ -3,9 +3,12 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
+using PurplePen.Graphics2D;
+using PurplePen.MapModel;
 
 namespace PurplePen.Web
 {
@@ -21,6 +24,7 @@ namespace PurplePen.Web
         private readonly EventDB eventDB;
         private readonly SymbolDB symbolDB;
         private readonly Textifier textifier;
+        private readonly SortedDictionary<string, string> drawings = new SortedDictionary<string, string>(StringComparer.Ordinal);   // From a hash to JSON.
 
         /// <summary>
         /// Creates a writer.
@@ -54,6 +58,12 @@ namespace PurplePen.Web
                     WriteCourse(json, courseId);
                 json.WriteEndArray();
                 WriteSymbols(json);
+                json.WriteStartObject("drawings");
+                foreach (KeyValuePair<string, string> drawing in drawings) {
+                    json.WritePropertyName(drawing.Key);
+                    json.WriteRawValue(drawing.Value);
+                }
+                json.WriteEndObject();
                 json.WriteEndObject();
             }
             return Encoding.UTF8.GetString(stream.ToArray());
@@ -79,8 +89,9 @@ namespace PurplePen.Web
             json.WriteNumber("lineWidth", Round(NormalCourseAppearance.lineThickness * appearance.lineWidth * ratio));
             json.WriteNumber("numberHeight", Round(NormalCourseAppearance.controlNumberFontRoboto.EmHeight * ratio * appearance.numberHeight));
 
-            WriteControls(json, view, layout);
+            WriteControls(json, view, layout, appearance.centerDotDiameter > 0);
             WriteLegs(json, view, layout);
+            WriteObjects(json, layout);
 
             json.WriteStartArray("numbers");
             foreach (ControlNumberCourseObj number in layout.OfType<ControlNumberCourseObj>()) {
@@ -93,8 +104,9 @@ namespace PurplePen.Web
             json.WriteEndObject();
         }
 
-        // Write the start, controls and finish. A control that is visited twice is written twice.
-        private void WriteControls(Utf8JsonWriter json, CourseView view, CourseLayout layout)
+        // Write the start, controls and finish. A control that is visited twice is written twice. One that isn't a plain triangle or circle
+        // has a drawing.
+        private void WriteControls(Utf8JsonWriter json, CourseView view, CourseLayout layout, bool hasCenterDots)
         {
             Dictionary<Id<CourseControl>, PointCourseObj> drawn = new Dictionary<Id<CourseControl>, PointCourseObj>();
             foreach (PointCourseObj point in layout.OfType<PointCourseObj>()) {
@@ -119,6 +131,13 @@ namespace PurplePen.Web
                 if (point != null) {
                     json.WriteNumber("radius", Round(point.ApparentRadius));
                     json.WriteNumber("angle", Round(point.orientation));
+                    bool isPlain = control.kind switch {
+                        ControlPointKind.Start or ControlPointKind.Finish => true,
+                        ControlPointKind.Normal => point is ControlCourseObj && !hasCenterDots,
+                        _ => false
+                    };
+                    if (point.gaps != null || !isPlain)
+                        json.WriteString("drawing", Draw(point));
                 }
                 json.WriteString("text", textifier.CreateTextForControl(controlView.controlId, "") ?? "");
                 if (control.kind == ControlPointKind.Normal) {
@@ -135,6 +154,7 @@ namespace PurplePen.Web
         }
 
         // Write the legs. "from" and "to" are control IDs. A leg can have more lines, if a part of it is flagged.
+        // A line that is completely covered by gaps is written as hidden, because comments still need its place.
         private void WriteLegs(Utf8JsonWriter json, CourseView view, CourseLayout layout)
         {
             ILookup<(Id<CourseControl>, Id<CourseControl>), LineCourseObj> lines = layout.OfType<LineCourseObj>()
@@ -150,11 +170,13 @@ namespace PurplePen.Web
                 json.WriteNumber("to", to.id);
                 json.WriteNumber("length", Math.Round(QueryEvent.ComputeLegLength(eventDB, from, to, QueryEvent.FindLeg(eventDB, from, to))));
                 json.WriteStartArray("lines");
-                foreach (LineCourseObj line in leg) {
+                foreach ((LineCourseObj line, SymPath? path) in leg.SelectMany(line => LegGap.SplitPathWithGaps(line.path, line.gaps).DefaultIfEmpty().Select(path => (line, path)))) {
                     json.WriteStartObject();
+                    if (path == null)
+                        json.WriteBoolean("hidden", true);
                     json.WriteBoolean("flagged", line is FlaggedLegCourseObj);
                     json.WriteStartArray("points");
-                    foreach (PointF point in line.path.FlattenedPoints) {
+                    foreach (PointF point in (path ?? line.path).FlattenedPoints) {
                         json.WriteNumberValue(Round(point.X));
                         json.WriteNumberValue(Round(point.Y));
                     }
@@ -165,6 +187,42 @@ namespace PurplePen.Web
                 json.WriteEndObject();
             }
             json.WriteEndArray();
+        }
+
+        // Write which drawings are on the course besides controls, legs and numbers. White-out areas are under the others.
+        // A map issue point on a leg belongs to no special object and no control.
+        // Descriptions aren't drawn, because the web application shows them in its own way, nor are images.
+        private void WriteObjects(Utf8JsonWriter json, CourseLayout layout)
+        {
+            CourseObj[] objects = layout.Where(obj => (obj.specialId.IsNotNone && obj is not (DescriptionCourseObj or ImageCourseObj))
+                    || (obj is MapIssueCourseObj && obj.controlId.IsNone))
+                .OrderBy(obj => obj is WhiteOutCourseObj ? 0 : 1).ToArray();
+            if (objects.Length == 0)
+                return;
+            json.WriteStartArray("objects");
+            foreach (CourseObj obj in objects)
+                json.WriteStringValue(Draw(obj));
+            json.WriteEndArray();
+        }
+
+        // Draw an object as it is on a printed course. Returns the key of the drawing in "drawings", which more courses can share.
+        private string Draw(CourseObj obj)
+        {
+            CourseLayout layout = new CourseLayout();
+            CmykColor color = SvgGraphicsTarget.CourseColor;
+            layout.SetLayerColor(obj.layer, 0, "Course", color.Cyan, color.Magenta, color.Yellow, color.Black, false);
+            layout.SetLayerColor(CourseLayer.Descriptions, 1, "Black", 0, 0, 0, 1, false);
+            layout.AddCourseObject(obj);
+
+            using SvgGraphicsTarget target = new SvgGraphicsTarget();
+            Map map = layout.RenderToMap(new CourseLayout.MapRenderOptions());
+            using (map.Write())
+                map.Draw(target, new RectangleF(-100000, -100000, 200000, 200000), new RenderOptions { minResolution = 0.01F }, null);
+
+            string drawing = target.ToJson();
+            string key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(drawing)), 0, 8);
+            drawings.TryAdd(key, drawing);
+            return key;
         }
 
         // Write the shapes of the symbols that descriptions of controls use, as SVG paths in a square from -100 to 100.
