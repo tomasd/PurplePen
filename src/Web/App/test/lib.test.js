@@ -1,0 +1,147 @@
+import { describe, expect, test } from 'vitest';
+import { compareCourses, fingerprint, locate, sharedWith } from '../src/lib/courses.js';
+import { decryptJson, encryptJson, importKey, newKey } from '../src/lib/crypto.js';
+import { parseLink } from '../src/lib/api.js';
+import { approvalState, buildReview } from '../src/lib/review.js';
+import { chooseLevel, planBlocks, planLevels, TILE, tileName, tilesInArea } from '../src/lib/tiles.js';
+
+const control = (id, x, y) => ({ id, kind: 'Normal', code: String(30 + id), number: id, x, y, text: '' });
+const course = (controls, id = 1) => ({
+  id, name: `T${id}`, controls,
+  legs: controls.slice(1).map((to, i) => ({ from: controls[i].id, to: to.id, length: 1, lines: [{ flagged: false, points: [controls[i].x, controls[i].y, to.x, to.y] }] })),
+});
+
+let seq = 0;
+const entry = (role, content) => ({ seq: ++seq, role, at: '2026-01-01T00:00:00Z', author: role, ...content });
+const comment = entry('controller', { type: 'comment', id: 'c', anchor: { kind: 'course', course: 1 }, version: 1, text: 'x' });
+const state = (role, value) => entry(role, { type: 'state', comment: 'c', state: value });
+
+describe('review', () => {
+  test('only the controller closes a comment', () => {
+    expect(buildReview([comment, state('setter', 'closed')]).comments[0].state).toBe('open');
+    expect(buildReview([comment, state('setter', 'fixed'), state('controller', 'closed')]).comments[0].state).toBe('closed');
+  });
+
+  test('a comment can be opened again', () => {
+    const { comments: [result] } = buildReview([comment, state('setter', 'fixed'), state('controller', 'open')]);
+    expect(result.state).toBe('open');
+    expect(result.history).toHaveLength(3);
+  });
+
+  test('entries of the wrong role are ignored', () => {
+    const { versions, approvals } = buildReview([
+      entry('controller', { type: 'version', blob: 'b' }),
+      entry('setter', { type: 'approval', course: 1, fingerprint: 'f' }),
+    ]);
+    expect(versions).toHaveLength(0);
+    expect(approvals.size).toBe(0);
+  });
+
+  test('entries without the needed content are ignored', () => {
+    const { comments } = buildReview([entry('controller', {}), entry('controller', { type: 'comment', id: 'x', text: 'x' }), comment, entry('setter', { type: 'reply', comment: 'c' })]);
+    expect(comments).toHaveLength(1);
+    expect(comments[0].history).toHaveLength(1);
+  });
+
+  test('an approval ends when the course changes', () => {
+    const before = course([control(1, 0, 0), control(2, 10, 0)]);
+    const { approvals } = buildReview([entry('controller', { type: 'approval', course: 1, fingerprint: fingerprint(before) })]);
+    expect(approvalState(approvals, before)).toBe('approved');
+    expect(approvalState(approvals, course([control(1, 0, 0), control(2, 10, 1)]))).toBe('outdated');
+    expect(approvalState(approvals, course([control(1, 0, 0)], 2))).toBe('none');
+    const flagged = structuredClone(before);
+    flagged.legs[0].lines[0].flagged = true;
+    expect(approvalState(approvals, flagged)).toBe('outdated');
+    expect(approvalState(approvals, { ...before, mapHash: 'new' })).toBe('outdated');
+  });
+});
+
+describe('courses', () => {
+  const before = course([control(1, 0, 0), control(2, 10, 0), control(3, 20, 0)]);
+
+  test('the same course has no changes', () => {
+    expect(compareCourses(before, structuredClone(before), 10000)).toBeNull();
+  });
+
+  test('finds moved, added and removed controls', () => {
+    const changes = compareCourses(before, course([control(1, 0, 0), control(2, 13, 4), control(4, 20, 0)]), 10000);
+    expect(changes.moved).toHaveLength(1);
+    expect(changes.moved[0]).toMatchObject({ meters: 50, control: { id: 2 } });
+    expect(changes.added.map(item => item.id)).toEqual([4]);
+    expect(changes.removed.map(item => item.id)).toEqual([3]);
+    expect(changes.reordered).toBe(false);
+  });
+
+  test('a new control with the ID of a deleted one is not the same control', () => {
+    const after = course([control(1, 0, 0), control(2, 10, 0), { ...control(3, 90, 0), code: '99' }]);
+    const changes = compareCourses(before, after, 10000);
+    expect([changes.moved.length, changes.added.length, changes.removed.length]).toEqual([0, 1, 1]);
+    const anchor = { kind: 'control', course: 1, control: 3, code: '33', x: 20, y: 0 };
+    expect(locate(anchor, after)).toEqual({ missing: true });
+    // Only the code has changed.
+    expect(locate(anchor, course([{ ...control(3, 20, 0), code: '99' }]))).toEqual({ x: 20, y: 0 });
+  });
+
+  test('finds a changed order', () => {
+    expect(compareCourses(before, course([control(1, 0, 0), control(3, 20, 0), control(2, 10, 0)]), 10000).reordered).toBe(true);
+  });
+
+  test('a comment follows its control and says when it is gone', () => {
+    const anchor = { kind: 'control', course: 1, control: 3, code: '33', x: 20, y: 0 };
+    expect(locate(anchor, before)).toEqual({ x: 20, y: 0 });
+    expect(locate(anchor, course([control(1, 0, 0)]))).toEqual({ missing: true });
+    expect(locate({ kind: 'leg', from: 1, to: 2 }, before)).toEqual({ x: 5, y: 0 });
+  });
+
+  test('finds other courses with the same leg', () => {
+    const other = course([control(1, 0, 0), control(2, 10, 0)], 2);
+    expect(sharedWith({ kind: 'leg', from: 1, to: 2 }, before, [before, other])).toEqual(['T2']);
+    expect(sharedWith({ kind: 'leg', from: 2, to: 1 }, before, [before, other])).toEqual([]);
+  });
+});
+
+describe('encryption', () => {
+  test('data can be read only with the key and in its place', async () => {
+    const key = await importKey(newKey());
+    const data = await encryptJson(key, 'a/entry', { text: 'ľšč' });
+    expect(new TextDecoder().decode(data)).not.toContain('text');
+    expect(await decryptJson(key, 'a/entry', data)).toEqual({ text: 'ľšč' });
+    await expect(decryptJson(key, 'b/entry', data)).rejects.toThrow();
+    await expect(decryptJson(await importKey(newKey()), 'a/entry', data)).rejects.toThrow();
+  });
+
+  test('a link must be whole', () => {
+    const hash = `#/${'a'.repeat(32)}/${newKey()}/${'b'.repeat(64)}`;
+    expect(parseLink(hash)?.token).toBe('b'.repeat(64));
+    expect(parseLink(hash.slice(0, -1))).toBeNull();
+  });
+});
+
+describe('tiles', () => {
+  const bounds = { left: -200, right: 75, bottom: 130, top: 560 };
+  const levels = planLevels(bounds);
+
+  test('blocks cover every level', () => {
+    for (const block of planBlocks(bounds, levels)) {
+      expect(block.left).toBeLessThan(bounds.right);
+      expect(block.top).toBeGreaterThan(bounds.bottom);
+    }
+    const { columns, rows, pixelsPerMm } = levels[0];
+    expect(columns * TILE / pixelsPerMm).toBeGreaterThanOrEqual(275);
+    expect(rows * TILE / pixelsPerMm).toBeGreaterThanOrEqual(430);
+  });
+
+  test('finds the tiles of an area', () => {
+    const tiles = levels.flatMap(({ columns, rows }, level) =>
+      Array.from({ length: columns * rows }, (_, i) => tileName(level, i % columns, Math.floor(i / columns))));
+    const map = { bounds, levels, tiles };
+    expect(tilesInArea(map, 0, { left: -199, right: -190, top: 559, bottom: 550 }).map(tile => tile.name)).toEqual(['0-0-0']);
+    expect(tilesInArea(map, 0, { left: 500, right: 600, top: 559, bottom: 550 })).toEqual([]);
+    expect(tilesInArea(map, 0, { left: -1000, right: 1000, top: 1000, bottom: -1000 })).toHaveLength(levels[0].columns * levels[0].rows);
+  });
+
+  test('chooses a sharp level', () => {
+    expect(levels[chooseLevel(levels, 3)].pixelsPerMm).toBe(4);
+    expect(chooseLevel(levels, 100)).toBe(0);
+  });
+});

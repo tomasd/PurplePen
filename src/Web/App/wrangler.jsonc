@@ -1,0 +1,9 @@
+{
+  "name": "purple-pen-review",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "dist", "run_worker_first": ["/api/*"] },
+  "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "purple-pen-review" }],
+  "durable_objects": { "bindings": [{ "name": "REVIEWS", "class_name": "Review" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Review"] }]
+}

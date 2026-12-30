@@ -396,6 +396,8 @@ namespace PurplePen
             // Using Application.StartupPath would be
             // simpler and probably faster, but doesn't work with NUnit.
             string codebase = typeof(Util).Assembly.Location;
+            if (codebase.Length == 0)
+                return Path.Combine(AppContext.BaseDirectory, filename);   // In a web browser, assemblies have no location.
             Uri uri = new Uri(codebase);
             string appPath = Path.GetDirectoryName(uri.LocalPath);
 

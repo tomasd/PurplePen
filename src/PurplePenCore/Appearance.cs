@@ -174,9 +174,7 @@ namespace PurplePen
         // services are registered.
         public static void InitializeFonts()
         {
-            Uri uri = new Uri(typeof(FontDesc).Assembly.Location);
-            string executablePath = Path.GetDirectoryName(uri.LocalPath);
-            string fontPath = Path.Combine(executablePath, "fonts");
+            string fontPath = Util.GetFileInAppDirectory("fonts");
 
 #if true
             // Font used for the Purple Pen About Box/Splash screen. Like Palatino.
