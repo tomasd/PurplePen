@@ -3,6 +3,7 @@ import { compareCourses, fingerprint, locate, sharedWith } from '../src/lib/cour
 import { decryptJson, encryptJson, importKey, newKey } from '../src/lib/crypto.js';
 import { parseLink } from '../src/lib/api.js';
 import { approvalState, buildReview } from '../src/lib/review.js';
+import { courseFacts, estimate, missesTarget, neededPace, parsePace, parseTarget } from '../src/lib/plan.js';
 import { chooseLevel, planBlocks, planLevels, TILE, tileName, tilesInArea } from '../src/lib/tiles.js';
 
 const control = (id, x, y) => ({ id, kind: 'Normal', code: String(30 + id), number: id, x, y, text: '' });
@@ -97,6 +98,37 @@ describe('courses', () => {
     const other = course([control(1, 0, 0), control(2, 10, 0)], 2);
     expect(sharedWith({ kind: 'leg', from: 1, to: 2 }, before, [before, other])).toEqual(['T2']);
     expect(sharedWith({ kind: 'leg', from: 2, to: 1 }, before, [before, other])).toEqual([]);
+  });
+});
+
+describe('plan', () => {
+  test('quick changes of one course are put together, and only the course setter makes them', () => {
+    const { plan } = buildReview([
+      entry('setter', { type: 'plan', course: 1, target: 95 }), entry('setter', { type: 'plan', course: 1, pace: 300 }),
+      entry('controller', { type: 'plan', course: 1, target: 10 }), entry('setter', { type: 'plan', course: 1, pace: null }),
+    ]);
+    expect(plan.courses.get(1)).toEqual({ target: 95, pace: null });
+  });
+
+  test('estimates the time from length and climb', () => {
+    const planned = { length: 10000, climb: 400 }; // 11.8 km on the flat
+    expect(estimate(planned, 300)).toEqual({ low: 53, high: 65 });
+    expect(neededPace(planned, 59)).toBeCloseTo(300);
+    expect(estimate(planned, null)).toBeNull();
+    expect(missesTarget({ low: 53, high: 65 }, 60)).toBeNull();
+    expect(missesTarget({ low: 53, high: 65 }, 70)).toBe('short');
+    expect(missesTarget({ low: 53, high: 65 }, 50)).toBe('long');
+  });
+
+  test('reads times and paces', () => {
+    expect(['95', '1:35', ' ', '1:75', 'x', '0'].map(parseTarget)).toEqual([95, 95, null, undefined, undefined, undefined]);
+    expect(['5:15', '5', '', '5.5', '1:00'].map(parsePace)).toEqual([315, 300, null, undefined, undefined]);
+  });
+
+  test('describes a course', () => {
+    const facts = courseFacts(course([control(1, 0, 0), control(2, 10, 0), control(3, 10, 10), control(4, 20, 10)]));
+    expect(facts).toMatchObject({ controls: 4, averageLeg: 1, averageTurn: 90 });
+    expect(courseFacts({ controls: [], legs: [] }).longest).toBeNull();
   });
 });
 

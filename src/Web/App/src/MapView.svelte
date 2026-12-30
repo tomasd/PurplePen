@@ -6,7 +6,6 @@
 
   let { map, course, changes, pins, selected, loadTile, onselect, onpin } = $props();
 
-  const PURPLE = '#a626a4';
   const MAX_SCALE = 40;
   let width = $state(0);
   let height = $state(0);
@@ -31,8 +30,12 @@
     return [...tilesInArea(map, last, area), ...(level === last ? [] : tilesInArea(map, level, area))];
   });
 
+  let pending = $state.raw(null); // what to show when the map stops being hidden
   export function show(items) {
-    if (!width) return;
+    if (!width) {
+      pending = items;
+      return;
+    }
     if (items.length === 0) items = [{ x: map.bounds.left, y: map.bounds.top }, { x: map.bounds.right, y: map.bounds.bottom }];
     const xs = items.map(item => item.x);
     const ys = items.map(item => item.y);
@@ -44,9 +47,12 @@
   // Show the whole course when it is chosen.
   let shownCourse;
   $effect(() => {
-    if (course.id === shownCourse || !width || !height) return;
+    if (!width || !height || (course.id === shownCourse && !pending)) return;
     shownCourse = course.id;
-    untrack(() => show(course.controls));
+    untrack(() => {
+      show(pending ?? course.controls);
+      pending = null;
+    });
   });
 
   $effect(() => {
@@ -123,7 +129,7 @@
     return point(control.x + radius * Math.cos(angle), control.y + radius * Math.sin(angle));
   }).join(' ');
   const line = $derived(view ? Math.max(course.lineWidth * view.scale, 1.5) : 1);
-  const isSelected = anchor => selected && anchor.kind === selected.kind && anchor.control === selected.control
+  const isSelected = anchor => !!selected && anchor.kind === selected.kind && anchor.control === selected.control
     && anchor.from === selected.from && anchor.to === selected.to;
   const controlAnchor = control => ({ kind: 'control', control: control.id });
   const legAnchor = leg => ({ kind: 'leg', from: leg.from, to: leg.to });
@@ -143,25 +149,25 @@
     {/each}
     <svg {width} {height}>
       {#each changes?.moved ?? [] as { from, control } (control.id)}
-        <g fill="none" stroke="#555" stroke-width="2" stroke-dasharray="5 4">
+        <g class="previous">
           <circle cx={sx(from.x)} cy={sy(from.y)} r={(from.radius ?? 2.7) * view.scale} />
           <polyline points="{point(from.x, from.y)} {point(control.x, control.y)}" />
         </g>
       {/each}
       {#each changes?.removed ?? [] as control (control.id)}
-        <g fill="none" stroke="#555" stroke-width="2">
-          <circle cx={sx(control.x)} cy={sy(control.y)} r={(control.radius ?? 2.7) * view.scale} stroke-dasharray="5 4" />
-          <text x={sx(control.x)} y={sy(control.y) + 4} text-anchor="middle" font-size="13" fill="#555" stroke="none">{control.code}</text>
+        <g class="previous">
+          <circle cx={sx(control.x)} cy={sy(control.y)} r={(control.radius ?? 2.7) * view.scale} />
+          <text x={sx(control.x)} y={sy(control.y) + 4} text-anchor="middle" font-size="13">{control.code}</text>
         </g>
       {/each}
 
       {#each course.legs as leg, index (index)}
         {const anchor = $derived(legAnchor(leg))}
-        <g class={['target', { selected: isSelected(anchor) }]} role="button" tabindex="-1" aria-label="Úsek"
+        <g class="course" data-selected={isSelected(anchor)} role="button" tabindex="-1" aria-label="Úsek"
           onclick={choose(() => onselect(anchor))} onkeydown={byKey(() => onselect(anchor))}>
           {#each leg.lines as { flagged, points }, part (part)}
             <polyline class="hit" points={linePoints(points)} />
-            <polyline points={linePoints(points)} fill="none" stroke={PURPLE} stroke-width={line}
+            <polyline points={linePoints(points)} stroke-width={line}
               stroke-dasharray={flagged ? `${2 * view.scale} ${0.5 * view.scale}` : null} />
           {/each}
         </g>
@@ -170,9 +176,9 @@
       {#each controls as control (control.id)}
         {const radius = $derived(control.radius ?? 2.7)}
         {const anchor = $derived(controlAnchor(control))}
-        <g class={['target', { selected: isSelected(anchor) }]} role="button" tabindex="0" aria-label={controlLabel(control)}
-          onclick={choose(() => onselect(anchor))} onkeydown={byKey(() => onselect(anchor))} fill="none" stroke={PURPLE} stroke-width={line}>
-          <circle class="hit area" cx={sx(control.x)} cy={sy(control.y)} r={Math.max(radius * view.scale, 14)} />
+        <g class="course" data-selected={isSelected(anchor)} role="button" tabindex="0" aria-label={controlLabel(control)}
+          onclick={choose(() => onselect(anchor))} onkeydown={byKey(() => onselect(anchor))} stroke-width={line}>
+          <circle class="area" cx={sx(control.x)} cy={sy(control.y)} r={Math.max(radius * view.scale, 14)} />
           {#if control.kind === 'Start'}
             <polygon points={triangle(control, radius)} />
           {:else}
@@ -183,41 +189,19 @@
       {/each}
 
       {#each course.numbers as number, index (index)}
-        <text x={sx(number.x)} y={sy(number.y)} text-anchor="middle" dominant-baseline="central" fill={PURPLE} stroke="#fff" paint-order="stroke"
-          stroke-width="3" font-size={Math.max(course.numberHeight * view.scale, 12)}>{number.text}</text>
+        <text class="number" x={sx(number.x)} y={sy(number.y)} text-anchor="middle" dominant-baseline="central"
+          font-size={Math.max(course.numberHeight * view.scale, 12)}>{number.text}</text>
       {/each}
     </svg>
     {#each pins as pin (pin.id)}
-      <button class={['pin', pin.state, { active: pin.active }]} style="left:{sx(pin.x) + pin.offset}px;top:{sy(pin.y)}px"
+      <button class="pin" data-state={pin.state} data-active={pin.active} style="left:{sx(pin.x) + pin.offset}px;top:{sy(pin.y)}px"
         aria-label="Pripomienka {pin.number}" onclick={choose(() => onpin(pin.id))}>{pin.number}</button>
     {/each}
-    <div class="zoom">
+    <div class="map-tools stack">
       <button aria-label="Priblížiť" onclick={choose(() => zoomAt(width / 2, height / 2, 1.5))}>+</button>
       <button aria-label="Oddialiť" onclick={choose(() => zoomAt(width / 2, height / 2, 1 / 1.5))}>−</button>
       <button aria-label="Celá trať" title="Celá trať" onclick={choose(() => show(course.controls))}>⤢</button>
     </div>
-    {#if failed}<div class="failed error">Časť mapy sa nepodarilo načítať. Obnov stránku.</div>{/if}
+    {#if failed}<wa-callout class="map-notice" variant="danger" appearance="filled-outlined" size="s">Časť mapy sa nepodarilo načítať. Obnov stránku.</wa-callout>{/if}
   {/if}
 </div>
-
-<style>
-  .map { position: relative; overflow: hidden; background: #fff; touch-action: none; user-select: none; cursor: grab; height: 100%; }
-  .map:active { cursor: grabbing; }
-  img { position: absolute; pointer-events: none; }
-  svg { position: absolute; inset: 0; pointer-events: none; }
-  text { font-family: Roboto, Arial, sans-serif; }
-  .target { pointer-events: all; cursor: pointer; outline: none; }
-  .hit { fill: none; stroke: transparent; stroke-width: 16; }
-  .area { fill: transparent; stroke: none; }
-  .target:hover .hit:not(.area), .target.selected .hit:not(.area) { stroke: rgb(11 92 173 / 0.3); }
-  .target:hover .area, .target.selected .area, .target:focus-visible .area { fill: rgb(11 92 173 / 0.25); }
-  .pin { position: absolute; width: 26px; height: 26px; margin: -34px 0 0 4px; padding: 0; border: 2px solid #fff; border-radius: 13px 13px 13px 2px;
-    color: #fff; font-weight: 700; box-shadow: 0 0 3px #333; }
-  .pin.open, .pin.open:hover { background: #a0381d; border-color: #fff; }
-  .pin.fixed, .pin.fixed:hover { background: #8a6100; border-color: #fff; }
-  .pin.closed, .pin.closed:hover { background: #28762f; border-color: #fff; }
-  .pin.active { box-shadow: 0 0 0 3px #0b5cad; z-index: 1; }
-  .zoom { position: absolute; right: 10px; top: 10px; display: grid; gap: 4px; }
-  .zoom button { width: 32px; height: 32px; padding: 0; font-size: 17px; }
-  .failed { position: absolute; left: 10px; bottom: 10px; background: #fff; border: 1px solid #c4c4c4; padding: 5px 9px; }
-</style>

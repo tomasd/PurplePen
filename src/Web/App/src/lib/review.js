@@ -18,12 +18,21 @@ export function buildReview(entries) {
   const versions = [];
   const comments = new Map();
   const approvals = new Map();
+  const plan = { format: 'long', courses: new Map() };
   let controllerToken;
 
   for (const entry of entries) {
     const { type, role, at, author } = entry;
     if (type === 'version' && role === 'setter') {
       versions.push({ number: versions.length + 1, blob: entry.blob, note: entry.note, at, author });
+    } else if (type === 'format' && role === 'setter' && isText(entry.format)) {
+      plan.format = entry.format;
+    } else if (type === 'plan' && role === 'setter') {
+      // Every entry has only the value that was changed, so that quick changes don't overwrite each other.
+      const row = { ...plan.courses.get(entry.course) };
+      if (entry.target !== undefined) row.target = entry.target;
+      if (entry.pace !== undefined) row.pace = entry.pace;
+      plan.courses.set(entry.course, row);
     } else if (type === 'link' && role === 'setter') {
       controllerToken = entry.token;
     } else if (type === 'comment' && isText(entry.id) && isText(entry.text) && isAnchor(entry.anchor) && !comments.has(entry.id)) {
@@ -44,7 +53,7 @@ export function buildReview(entries) {
       else approvals.delete(entry.course);
     }
   }
-  return { versions, comments: [...comments.values()], approvals, controllerToken };
+  return { versions, comments: [...comments.values()], approvals, plan, controllerToken };
 }
 
 // 'approved', 'outdated' when the course has changed since it was approved, or 'none'.

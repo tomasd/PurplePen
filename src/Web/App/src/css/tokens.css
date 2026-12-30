@@ -1,0 +1,44 @@
+/* Design tokens. The first part changes tokens of Web Awesome, which its components and our CSS share.
+   The second part adds what Web Awesome doesn't have. Other files don't contain colors of their own. */
+:root {
+  /* A dense desktop tool: small text, low controls, nearly square corners, no shadows on panels. */
+  --wa-font-family-body: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --wa-font-size-scale: 0.8125;
+  --wa-line-height-normal: 1.4;
+  --wa-border-radius-scale: 0.4;
+  --wa-form-control-padding-block: 0.4em;
+  --wa-form-control-padding-inline: 0.7em;
+  --wa-button-transform-active: none;
+  --wa-focus-ring-width: 2px;
+  --wa-color-brand-fill-loud: var(--wa-color-brand-40);
+  --wa-form-control-activated-color: var(--wa-color-brand-40);
+  --wa-color-surface-lowered: var(--wa-color-neutral-95);
+  --wa-color-surface-border: var(--wa-color-neutral-80);
+
+  --color-attention: var(--wa-color-danger-on-quiet);
+  --color-waiting: var(--wa-color-warning-on-quiet);
+  --color-done: var(--wa-color-success-on-quiet);
+  --color-attention-fill: var(--wa-color-danger-40);
+  --color-waiting-fill: var(--wa-color-warning-40);
+  --color-done-fill: var(--wa-color-success-40);
+  --color-selected: var(--wa-color-brand-fill-normal);
+  --color-editable: color-mix(in srgb, var(--wa-color-yellow-95) 50%, var(--wa-color-surface-default));
+
+  /* Purple of the printed course. */
+  --color-course: #a626a4;
+  --color-course-previous: var(--wa-color-neutral-30);
+  --color-map-paper: #fff;
+
+  --size-rail-start: 14rem;
+  --size-rail-end: 19rem;
+  --size-page: 40rem;
+  --size-pin: 1.625rem;
+}
+
+/* Fingers need larger controls. */
+@media (pointer: coarse) {
+  :root {
+    --wa-font-size-scale: 0.875;
+    --wa-form-control-padding-block: 0.65em;
+  }
+}

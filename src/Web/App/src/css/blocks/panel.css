@@ -1,0 +1,30 @@
+/* Bars, panels at the sides, and boxes. */
+.toolbar { padding: var(--wa-space-2xs) var(--wa-space-s); background: var(--wa-color-surface-lowered); border-block-end: var(--wa-border-width-s) solid var(--wa-color-surface-border); }
+.toolbar wa-input { width: 9rem; }
+
+.rail { background: var(--wa-color-surface-default); }
+.rail:first-child { border-inline-end: var(--wa-border-width-s) solid var(--wa-color-surface-border); }
+.rail:last-child { border-inline-start: var(--wa-border-width-s) solid var(--wa-color-surface-border); }
+.rail > h2 { padding: var(--wa-space-2xs) var(--wa-space-s); background: var(--wa-color-surface-lowered); border-block: var(--wa-border-width-s) solid var(--wa-color-surface-border); }
+.rail > h2:first-child { border-block-start: 0; }
+.rail > section { padding: var(--wa-space-xs) var(--wa-space-s); }
+.rail > section + section { border-block-start: var(--wa-border-width-s) solid var(--wa-color-neutral-border-quiet); }
+
+.box { padding: var(--wa-space-m); background: var(--wa-color-surface-default); border: var(--wa-border-width-s) solid var(--wa-color-surface-border); border-radius: var(--wa-border-radius-m); }
+
+/* An action in text, where a button would be too heavy. */
+.text-button { padding: 0; border: 0; background: none; color: var(--wa-color-text-link); text-align: start; }
+.text-button:hover:enabled { text-decoration: underline; }
+.text-button:disabled { color: var(--wa-color-text-quiet); }
+
+.file-field { display: grid; gap: var(--wa-space-3xs); }
+.file-field input { max-width: 100%; }
+.file-field input::file-selector-button { margin-inline-end: var(--wa-space-xs); padding: var(--wa-form-control-padding-block) var(--wa-form-control-padding-inline); background: var(--wa-color-surface-default); color: inherit; border: var(--wa-border-width-s) solid var(--wa-form-control-border-color); border-radius: var(--wa-border-radius-m); font: inherit; cursor: pointer; }
+
+.progress { flex: 1; min-width: 10rem; }
+.progress wa-progress-bar { --track-height: var(--wa-space-2xs); }
+
+@media (max-width: 800px) {
+  .rail:first-child { border-inline-end: 0; }
+  .rail:last-child { border-inline-start: 0; }
+}

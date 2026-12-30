@@ -1,0 +1,25 @@
+.map { position: relative; height: 100%; overflow: hidden; background: var(--color-map-paper); touch-action: none; user-select: none; cursor: grab; }
+.map:active { cursor: grabbing; }
+.map img { position: absolute; pointer-events: none; }
+.map svg { position: absolute; inset: 0; pointer-events: none; }
+.map text { font-family: Roboto, Arial, sans-serif; }
+
+.map .course { fill: none; stroke: var(--color-course); pointer-events: all; cursor: pointer; outline: none; }
+.map .course .hit { stroke: transparent; stroke-width: 16; }
+.map .course .area { fill: transparent; stroke: none; }
+.map .course:hover .hit, .map .course[data-selected='true'] .hit { stroke: color-mix(in srgb, var(--wa-color-brand-fill-loud) 35%, transparent); }
+.map .course:hover .area, .map .course[data-selected='true'] .area, .map .course:focus-visible .area { fill: color-mix(in srgb, var(--wa-color-brand-fill-loud) 28%, transparent); }
+.map .number { fill: var(--color-course); stroke: var(--color-map-paper); stroke-width: 3; paint-order: stroke; }
+.map .previous { fill: none; stroke: var(--color-course-previous); stroke-width: 2; stroke-dasharray: 5 4; }
+.map .previous text { fill: var(--color-course-previous); stroke: none; }
+
+.map .map-tools { position: absolute; inset: var(--wa-space-xs) var(--wa-space-xs) auto auto; --gap: var(--wa-space-3xs); }
+.map .map-tools button { width: 2rem; height: 2rem; padding: 0; font-size: var(--wa-font-size-l); background: var(--wa-color-surface-default); border: var(--wa-border-width-s) solid var(--wa-form-control-border-color); border-radius: var(--wa-border-radius-m); }
+.map .map-tools button:hover { background: var(--wa-color-brand-fill-quiet); }
+.map .map-notice { position: absolute; inset: auto auto var(--wa-space-xs) var(--wa-space-xs); }
+
+/* Exceptions: data-state is the state of the comment, data-active is the chosen one. */
+.pin { position: absolute; width: var(--size-pin); height: var(--size-pin); margin: calc(-1.3 * var(--size-pin)) 0 0 var(--wa-space-2xs); padding: 0; background: var(--color-attention-fill); color: var(--color-map-paper); font-weight: var(--wa-font-weight-bold); border: var(--wa-border-width-m) solid var(--color-map-paper); border-radius: var(--size-pin) var(--size-pin) var(--size-pin) 2px; box-shadow: 0 0 3px var(--wa-color-neutral-20); }
+.pin[data-state='fixed'] { background: var(--color-waiting-fill); }
+.pin[data-state='closed'] { background: var(--color-done-fill); }
+.pin[data-active='true'] { outline: var(--wa-border-width-l) solid var(--wa-color-brand-fill-loud); z-index: 1; }

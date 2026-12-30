@@ -27,41 +27,32 @@
   }
 </script>
 
-<main class="page">
-  <h1>Review tratí</h1>
-  <p>Nahraj trate, pošli rozhodcovi odkaz a pripomienky rieš priamo na mape.</p>
-  {#if badLink}<p class="error" role="alert">Odkaz nie je celý. Skopíruj ho znova aj s časťou za znakom #.</p>{/if}
+<main class="center stack" style="--gap: var(--wa-space-m)">
+  <header class="stack">
+    <h1>Review tratí</h1>
+    <p>Nahraj trate, pošli rozhodcovi odkaz a pripomienky rieš priamo na mape.</p>
+  </header>
+  {#if badLink}<wa-callout class="error" variant="danger" size="s" role="alert">Odkaz nie je celý. Skopíruj ho znova aj s časťou za znakom #.</wa-callout>{/if}
 
   {#if reviews.length > 0}
-    <div class="box">
-      <b>Moje preteky</b>
+    <section class="box stack">
+      <h2>Moje preteky</h2>
       {#each reviews as review (review.id)}
-        <div class="row"><a href={review.url}>{review.title}</a><span class="muted">{new Date(review.at).toLocaleDateString('sk')}</span></div>
+        <div class="cluster"><a href={review.url}>{review.title}</a><span class="text-quiet push-end">{new Date(review.at).toLocaleDateString('sk')}</span></div>
       {/each}
-    </div>
+    </section>
   {/if}
 
-  <div class="box">
-    <label class="name"><b>Tvoje meno</b><br><input type="text" maxlength="60" bind:value={author} disabled={uploading} autocomplete="name"></label>
-    <label class="consent">
-      <input type="checkbox" bind:checked={consent} disabled={uploading}>
-      <span>Vydavateľ mapy súhlasí, aby som ju takto ukázal ľuďom, ktorým pošlem odkaz.</span>
-    </label>
+  <section class="box stack" style="--gap: var(--wa-space-m)">
+    <h2>Nové review</h2>
+    <wa-input label="Tvoje meno" maxlength="60" autocomplete="name" value={author} disabled={uploading} oninput={e => author = e.currentTarget.value}></wa-input>
+    <wa-checkbox checked={consent} disabled={uploading} onchange={e => consent = e.currentTarget.checked}>Vydavateľ mapy súhlasí, aby som ju takto ukázal ľuďom, ktorým pošlem odkaz.</wa-checkbox>
     {#if consent && author.trim()}
       <VersionForm submitLabel="Vytvoriť review" onsubmit={create} bind:uploading />
     {:else}
-      <p class="muted">Najprv vyplň meno a potvrď súhlas, potom vyberieš súbory.</p>
+      <p class="text-quiet">Najprv vyplň meno a potvrď súhlas, potom vyberieš súbory.</p>
     {/if}
-  </div>
+  </section>
 
-  <p class="muted foot">Trate aj obrázok mapy sa zašifrujú v tomto prehliadači. Súbor mapy ani .ppen sa nikam neposiela. Prečíta ich len ten, kto má odkaz.</p>
+  <p class="text-quiet">Trate aj obrázok mapy sa zašifrujú v tomto prehliadači. Súbor mapy ani .ppen sa nikam neposiela. Prečíta ich len ten, kto má odkaz.</p>
 </main>
-
-<style>
-  .row { display: flex; justify-content: space-between; padding: 6px 0 0; }
-  .name, .consent { display: block; margin-bottom: 14px; }
-  .name input { margin-top: 5px; }
-  .consent { display: flex; gap: 8px; }
-  .foot { margin-top: 16px; }
-  a { color: #0b5cad; }
-</style>

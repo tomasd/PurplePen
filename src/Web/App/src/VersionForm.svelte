@@ -44,38 +44,34 @@
   }
 </script>
 
-<label>
-  <b>Súbor Purple Pen (.ppen)</b><br>
+<label class="file-field">
+  <span class="text-strong">Súbor Purple Pen (.ppen)</span>
   <input type="file" accept=".ppen" disabled={!!progress} onchange={e => chooseEvent(e.currentTarget.files[0])}>
 </label>
-{#if reading}<p class="muted">Čítam súbor. Prvýkrát sa sťahuje Purple Pen, asi 12 MB.</p>{/if}
+{#if reading}<p class="text-quiet" role="status">Čítam súbor. Prvýkrát sa sťahuje Purple Pen, asi 12 MB.</p>{/if}
 
 {#if event}
   <p class="summary">{event.title}, počet tratí: {event.courses.length}</p>
-  <label>
-    <b>Súbor mapy</b><br>
-    <span class="muted">Vyber {event.mapFile}. Súbor .ppen obsahuje len názov mapy.</span><br>
+  <label class="file-field">
+    <span class="text-strong">Súbor mapy</span>
+    <span class="text-quiet">Vyber {event.mapFile}. Súbor .ppen obsahuje len názov mapy.</span>
     <input type="file" disabled={!!progress} onchange={e => mapFile = e.currentTarget.files[0] ?? null}>
   </label>
   {#if mapFile && mapFile.name.toLowerCase() !== event.mapFile.toLowerCase()}
-    <p class="fixed">Trate boli nakreslené na mape {event.mapFile}. Skontroluj, či je to tá istá mapa.</p>
+    <p data-tone="waiting">Trate boli nakreslené na mape {event.mapFile}. Skontroluj, či je to tá istá mapa.</p>
   {/if}
-  {#if previous}<p class="muted">Ak sa mapa nezmenila, nenahráva sa znova.</p>{/if}
+  {#if previous}<p class="text-quiet">Ak sa mapa nezmenila, nenahráva sa znova.</p>{/if}
   {#if askNote}
-    <label class="note"><b>Čo sa zmenilo</b> (nepovinné)<br><input type="text" maxlength="300" bind:value={note} disabled={!!progress}></label>
+    <wa-input label="Čo sa zmenilo (nepovinné)" maxlength="300" value={note} disabled={!!progress} oninput={e => note = e.currentTarget.value}></wa-input>
   {/if}
-  <div class="actions">
-    <button class="primary" disabled={!mapFile || !!progress} onclick={submit}>{submitLabel}</button>
+  <div class="cluster">
+    <wa-button variant="brand" disabled={!mapFile || !!progress} onclick={submit}>{submitLabel}</wa-button>
     {#if progress}
-      <span role="status">{progress.text} <progress value={progress.part}></progress></span>
+      <div class="progress stack" role="status">
+        <span>{progress.text}</span>
+        <wa-progress-bar value={progress.part * 100} label={progress.text}></wa-progress-bar>
+      </div>
     {/if}
   </div>
 {/if}
-{#if error}<p class="error" role="alert">{error}</p>{/if}
-
-<style>
-  label { display: block; margin-bottom: 12px; }
-  input[type="file"] { margin-top: 5px; max-width: 100%; }
-  input[type="text"] { margin-top: 5px; }
-  progress { vertical-align: middle; margin-left: 6px; }
-</style>
+{#if error}<wa-callout class="error" variant="danger" size="s" role="alert">{error}</wa-callout>{/if}
