@@ -1,0 +1,17 @@
+/* One job each. */
+.text-quiet { color: var(--wa-color-text-quiet); }
+.text-title { font: var(--type-title); }
+.text-meta { font: var(--type-meta); }
+.text-strong { font-weight: var(--wa-font-weight-bold); }
+.numeric { text-align: end; font-variant-numeric: tabular-nums; }
+.push-end { margin-inline-start: auto; }
+.pre-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* For a component whose label only a screen reader needs. */
+.label-hidden::part(form-control-label) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 800px) { .wide-only { display: none; } }
+@media (min-width: 801px) { .narrow-only { display: none; } }
+
+/* Whose turn it is. The same colors are used for text everywhere. */
+[data-tone='attention'] { color: var(--color-attention); }
+[data-tone='waiting'] { color: var(--color-waiting); }
+[data-tone='done'] { color: var(--color-done); }

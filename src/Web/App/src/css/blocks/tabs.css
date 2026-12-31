@@ -1,0 +1,5 @@
+/* Switches between the map and the plan. */
+.tabs { display: flex; align-self: stretch; margin-block: calc(-1 * var(--wa-space-2xs)); }
+.tabs button { padding: 0 var(--wa-space-s); min-height: 2.25rem; border: 0; border-block-end: var(--wa-border-width-m) solid transparent; background: none; }
+.tabs button:hover { background: var(--wa-color-neutral-fill-normal); }
+.tabs [aria-current='page'] { border-color: var(--wa-color-brand-fill-loud); font-weight: var(--wa-font-weight-bold); }

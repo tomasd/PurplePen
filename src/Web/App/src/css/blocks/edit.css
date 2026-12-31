@@ -1,0 +1,69 @@
+/* Changing courses. Exceptions: aria-pressed is the tool or symbol that is used now, data-filled an icon without lines. */
+.tool-group { display: flex; flex-wrap: wrap; width: fit-content; }
+.tool-group button { white-space: nowrap; min-height: 1.75rem; margin-inline-end: -1px; padding: 0 var(--wa-space-xs); background: var(--wa-color-surface-default); border: var(--wa-border-width-s) solid var(--wa-form-control-border-color); }
+.tool-group button:first-child { border-start-start-radius: var(--wa-border-radius-m); border-end-start-radius: var(--wa-border-radius-m); }
+.tool-group button:last-child { border-start-end-radius: var(--wa-border-radius-m); border-end-end-radius: var(--wa-border-radius-m); }
+.tool-group button:hover, .symbol-grid button:hover { background: var(--wa-color-neutral-fill-quiet); }
+:is(.tool-group, .symbol-grid) [aria-pressed='true'] { position: relative; z-index: 1; background: var(--color-selected); border-color: var(--wa-color-brand-fill-loud); }
+.field :is(input, select) { font: inherit; color: inherit; min-height: 1.75rem; padding: 0 var(--wa-space-xs); background: var(--wa-color-surface-default); border: var(--wa-border-width-s) solid var(--wa-form-control-border-color); border-radius: var(--wa-border-radius-m); }
+/* The same as a button of a group, but alone. */
+.tool-menu { min-height: 1.75rem; padding: 0 var(--wa-space-xs); white-space: nowrap; background: var(--wa-color-surface-default); border: var(--wa-border-width-s) solid var(--wa-form-control-border-color); border-radius: var(--wa-border-radius-m); }
+.tool-menu:hover { background: var(--wa-color-neutral-fill-quiet); }
+.tool-menu[aria-pressed='true'] { background: var(--color-selected); border-color: var(--wa-color-brand-fill-loud); }
+.tool-icon { width: 1rem; height: 1rem; vertical-align: -0.15em; fill: none; stroke: var(--color-course); stroke-width: 1.5; }
+.tool-icon[data-filled='true'] { fill: var(--color-course); stroke: none; }
+kbd { font: var(--type-meta); color: var(--wa-color-text-quiet); }
+
+.field { display: grid; grid-template-columns: 1fr 9rem; align-items: center; gap: var(--wa-space-s); }
+.field :is(input, select) { width: 100%; min-width: 0; }
+.rail fieldset { --gap: var(--wa-space-3xs); margin: 0; padding: 0; border: 0; }
+.rail legend { padding: 0; font: var(--type-heading); }
+.check { display: flex; align-items: center; gap: var(--wa-space-xs); }
+
+.symbol-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.25rem, 1fr)); max-height: 14rem; overflow: auto; background: var(--color-map-paper); border: var(--wa-border-width-s) solid var(--wa-color-surface-border); }
+.symbol-grid button { aspect-ratio: 1; padding: 2px; background: none; border: var(--wa-border-width-s) solid transparent; }
+.symbol-grid svg { display: block; width: 100%; height: 100%; }
+
+.control-order { margin: 0; padding: 0; list-style: none; }
+.control-order li { display: flex; border-block-end: var(--wa-border-width-s) solid var(--wa-color-neutral-border-quiet); }
+.control-order button { min-width: 2rem; min-height: 1.75rem; padding: 0 var(--wa-space-xs); background: none; border: 0; }
+.control-order [data-handle] { align-self: center; padding: 0 var(--wa-space-s); color: var(--wa-color-text-quiet); touch-action: none; }
+
+/* Lists whose order is changed by dragging. Exceptions: data-dragging is what is being dragged, data-drop where it goes. */
+[data-sort] { user-select: none; }
+[data-dragging] { opacity: 0.5; }
+[data-drop='before'] { box-shadow: inset 0 3px var(--wa-color-brand-fill-loud); }
+[data-drop='after'] { box-shadow: inset 0 -3px var(--wa-color-brand-fill-loud); }
+
+.control-order button:hover { background: var(--wa-color-neutral-fill-quiet); }
+.control-order .control-order__name { flex: 1; padding-inline-start: var(--wa-space-s); text-align: start; }
+
+/* The header doesn't move when its text changes. */
+.save-status { min-width: 11.5em; text-align: end; }
+
+/* The cross in the middle of a control. The mouse pointer would cover it. */
+.map .cross { fill: none; stroke: var(--color-cross); shape-rendering: crispEdges; }
+.map.map[data-aiming='true'], .map.map[data-aiming='true'] [data-drag] { cursor: none; }
+.map[data-aiming='true'] .course[data-selected='true'] .area { stroke: none; }
+.map .course[data-preview='true'] { pointer-events: none; }
+
+/* On the map. What is selected has only an outline, so that the map under it can be seen. */
+.map .course[data-drag][data-selected='true'] .area { fill: transparent; stroke: color-mix(in srgb, var(--wa-color-brand-fill-loud) 45%, transparent); stroke-width: 6; vector-effect: non-scaling-stroke; }
+.map[data-tool='true'] { cursor: crosshair; }
+.map [data-drag] { pointer-events: all; cursor: move; }
+.map .object { pointer-events: all; cursor: pointer; outline: none; }
+.map .object:hover, .map .object[data-selected='true'], .map .object:focus-visible { filter: drop-shadow(0 0 0.15px var(--wa-color-brand-fill-loud)) drop-shadow(0 0 0.15px var(--wa-color-brand-fill-loud)); }
+.map[data-tool='true'] :is(.course:not([data-other]), .object, [data-drag]) { pointer-events: none; }
+.map [data-other='true'] { opacity: 0.55; }
+.map [data-other='true'] text { font: var(--type-column); fill: var(--color-course); stroke: none; }
+.map .handle { fill: var(--color-map-paper); stroke: var(--wa-color-brand-fill-loud); stroke-width: 2; }
+.map .sketch { fill: none; stroke: var(--wa-color-brand-fill-loud); stroke-width: 2; stroke-dasharray: 6 4; }
+
+@media (max-width: 800px) {
+  .toolbar[role='toolbar'] { flex-wrap: nowrap; overflow-x: auto; }
+  .toolbar[role='toolbar'] > *, .toolbar[role='toolbar'] .tool-group { flex: none; flex-wrap: nowrap; }
+}
+@media (pointer: coarse) {
+  .tool-group kbd { display: none; }
+  .tool-group button, .field :is(input, select), .control-order button { min-height: 2.5rem; }
+}

@@ -1,0 +1,22 @@
+/* Layout only. A composition doesn't know what is inside, and has no colors. --gap changes the distance. */
+@property --gap { syntax: '*'; inherits: false; }
+.stack { display: flex; flex-direction: column; align-items: stretch; gap: var(--gap, var(--wa-space-xs)); }
+.stack > wa-button { align-self: start; }
+.cluster { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap, var(--wa-space-xs) var(--wa-space-s)); }
+.center { width: 100%; max-width: var(--size-page); margin-inline: auto; padding: var(--wa-space-xl) var(--wa-space-m); }
+
+/* The application: a bar at the top, and the rest fills the window. */
+.app { height: 100%; display: flex; flex-direction: column; }
+.app > main { flex: 1; min-height: 0; }
+
+/* The last child takes the space that the others leave, and scrolls. */
+.fill-last { height: 100%; display: flex; flex-direction: column; }
+.fill-last > :last-child { flex: 1; min-height: 0; overflow: auto; }
+
+/* A map between two rails that scroll on their own. On a phone, they are under each other. */
+.workspace { height: 100%; display: grid; grid-template-columns: var(--size-rail-start) minmax(0, 1fr) var(--size-rail-end); }
+.workspace > * { min-height: 0; overflow: auto; }
+@media (max-width: 800px) {
+  .app { height: auto; min-height: 100%; }
+  .workspace { height: auto; grid-template: auto 60vh auto / minmax(0, 1fr); }
+}

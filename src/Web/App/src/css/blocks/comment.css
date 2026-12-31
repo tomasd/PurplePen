@@ -1,0 +1,3 @@
+/* Exceptions: data-active is the comment chosen on the map. */
+.comment { padding: var(--wa-space-xs) var(--wa-space-s); border-block-end: var(--wa-border-width-s) solid var(--wa-color-neutral-border-quiet); border-inline-start: var(--wa-border-width-l) solid transparent; }
+.comment[data-active='true'] { border-inline-start-color: var(--wa-color-brand-fill-loud); background: var(--wa-color-brand-fill-quiet); }

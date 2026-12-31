@@ -1,0 +1,20 @@
+/* CUBE CSS: composition, utilities, blocks and exceptions, on top of design tokens and the Web Awesome theme.
+   See "Design" in ../../../README.md. Layers that come later win. */
+@layer wa-native, wa-base, wa-utilities, wa-color-palette, wa-color-variant, wa-theme, wa-theme-dimension, wa-theme-overrides,
+  global, composition, blocks, utilities;
+
+@import url('@awesome.me/webawesome/dist/styles/themes/default.css');
+@import url('@awesome.me/webawesome/dist/styles/color/variants.css');
+@import url('./fonts.css');
+@import url('./tokens.css') layer(wa-theme-overrides);
+@import url('./global.css') layer(global);
+@import url('./composition.css') layer(composition);
+@import url('./blocks/control-description.css') layer(blocks);
+@import url('./blocks/course-list.css') layer(blocks);
+@import url('./blocks/comment.css') layer(blocks);
+@import url('./blocks/edit.css') layer(blocks);
+@import url('./blocks/map.css') layer(blocks);
+@import url('./blocks/panel.css') layer(blocks);
+@import url('./blocks/plan-table.css') layer(blocks);
+@import url('./blocks/tabs.css') layer(blocks);
+@import url('./utilities.css') layer(utilities);
