@@ -507,11 +507,10 @@
         <wa-button appearance="outlined" size="s" disabled={sending} onclick={leaveEditing}>Skončiť úpravy</wa-button>
         <wa-button variant="brand" size="s" disabled={!editor.changed || !author.trim() || sending} onclick={sendVersion}>{sending ? 'Posiela sa' : `Poslať ako verziu ${contents.length + 1}`}</wa-button>
       {:else if isOld}
-        {#if isSetter}<wa-button appearance="outlined" size="s" disabled={busy || !author.trim()} onclick={() => restoreVersion(shown)}>Nastaviť ako poslednú</wa-button>{/if}
-        <wa-button variant="brand" size="s" onclick={() => showVersion(contents.length)}>Späť na poslednú verziu</wa-button>
+        <wa-button class="narrow-only" variant="brand" size="s" onclick={() => showVersion(contents.length)}>Späť na poslednú verziu</wa-button>
       {:else if isSetter}
         <wa-button appearance="outlined" size="s" disabled={openingEditor} onclick={startEditing}>{openingEditor ? 'Otvára sa Purple Pen' : 'Upraviť trate'}</wa-button>
-        <wa-button appearance="outlined" size="s" onclick={() => addingVersion = true}>Nahrať novú verziu</wa-button>
+        <wa-button class="narrow-only" appearance="outlined" size="s" onclick={() => addingVersion = true}>Nahrať novú verziu</wa-button>
         <wa-button variant="brand" size="s" disabled={!log.controllerToken} onclick={copyLink}>{copied ? 'Odkaz je skopírovaný' : 'Kopírovať odkaz pre rozhodcu'}</wa-button>
       {/if}
     </header>
@@ -549,17 +548,27 @@
 
         <h2 class="wide-only">Verzie</h2>
         <div class="course-list wide-only">
-          {#if editor}<button aria-current="true"><b>Tvoje úpravy</b><small class="text-quiet">neodoslané</small></button>{/if}
+          {#if editor}
+            <button aria-current="true"><b>Tvoje úpravy</b><small class="text-quiet">neodoslané</small></button>
+            {#if editor.changed}<div class="version-actions"><wa-button appearance="outlined" size="s" disabled={sending} onclick={discardDraft}>Zahodiť neodoslané úpravy</wa-button></div>{/if}
+          {:else if isSetter}
+            <div class="version-actions"><wa-button appearance="outlined" size="s" onclick={() => addingVersion = true}>Nahrať novú verziu</wa-button></div>
+          {/if}
           {#each log.versions.slice(0, contents.length).toReversed() as version (version.number)}
             <button aria-current={version.number === shown} disabled={sending || openingEditor} onclick={() => showVersion(version.number)}>
               <b>Verzia {version.number}</b><small class="text-quiet numeric">{new Date(version.at).toLocaleString('sk', { dateStyle: 'short', timeStyle: 'short' })}</small>
               {#if version.note}<small class="text-quiet version-note">{version.note}</small>{/if}
             </button>
+            {#if isOld && version.number === shown}
+              <div class="version-actions" data-selected="true">
+                {#if isSetter}<wa-button variant="brand" size="s" disabled={busy || !author.trim()} onclick={() => restoreVersion(shown)}>Nastaviť ako poslednú</wa-button>{/if}
+                <wa-button appearance="outlined" size="s" onclick={() => showVersion(contents.length)}>Späť na poslednú verziu</wa-button>
+              </div>
+            {/if}
           {/each}
         </div>
         {#if isSetter}
           <section class="wide-only stack">
-            {#if editor?.changed}<button class="text-button" disabled={sending} onclick={discardDraft}>Zahodiť neodoslané úpravy</button>{/if}
             <button class="text-button" onclick={replaceLink}>Zrušiť odkaz rozhodcu a&nbsp;vytvoriť nový</button>
             <button class="text-button" onclick={removeReview}>Zmazať zo servera</button>
           </section>

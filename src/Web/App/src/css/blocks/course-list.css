@@ -1,10 +1,13 @@
-/* Courses, and versions. Exceptions: aria-current is what is on the map. */
+/* Courses, and versions with what can be done with them. Exceptions: aria-current and data-selected are what is on the map. */
 .course-list button { width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 0 var(--wa-space-2xs); padding: var(--wa-space-2xs) var(--wa-space-s); border: 0; border-block-end: var(--wa-border-width-s) solid var(--wa-color-neutral-border-quiet); background: none; text-align: start; }
 .course-list button > :nth-child(even) { text-align: end; }
 .course-list button > small { white-space: nowrap; }
 .course-list button > .version-note { grid-column: 1 / -1; white-space: normal; }
-.course-list button:hover:enabled { background: var(--wa-color-neutral-fill-quiet); }
-.course-list [aria-current='true'], .course-list [aria-current='true']:hover { background: var(--color-selected); }
+.version-actions { display: grid; gap: var(--wa-space-2xs); padding: var(--wa-space-2xs) var(--wa-space-s) var(--wa-space-s); border-block-end: var(--wa-border-width-s) solid var(--wa-color-neutral-border-quiet); }
+.version-actions[data-selected] { background: var(--color-selected); }
+.course-list button:has(+ .version-actions) { border-block-end: 0; }
+.course-list button:hover:enabled:not([aria-current='true']) { background: var(--wa-color-neutral-fill-quiet); }
+.course-list [aria-current='true'] { background: var(--color-selected); }
 @media (max-width: 800px) {
   .course-list { display: flex; overflow-x: auto; }
   .course-list button { width: auto; flex: none; border-inline-end: var(--wa-border-width-s) solid var(--wa-color-neutral-border-quiet); }
