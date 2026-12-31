@@ -14,7 +14,7 @@
   import { formatKm, formatMeters } from './lib/format.js';
   import { approvalState, buildReview, waitsFor } from './lib/review.js';
   import { getAuthor, removeMyReview, setAuthor } from './lib/storage.js';
-  import { getHandles, makeChange, makeMove, SPECIAL_NAMES } from './lib/tools.js';
+  import { findTool, getHandles, makeChange, makeMove, SELECT, SPECIAL_NAMES, TOOLS, toolsFor } from './lib/tools.js';
   import { uploadVersion } from './lib/upload.js';
 
   let { link } = $props();
@@ -387,11 +387,15 @@
   }
 
   function editByKey(event) {
-    if (!editor || view !== 'map' || event.target.closest?.('input:not([type=checkbox]), textarea, select, wa-input, wa-textarea')) return;
+    if (!editor || view !== 'map' || event.target.closest?.('input:not([type=checkbox]), textarea, select, wa-input, wa-textarea, wa-dropdown[open]')) return;
     const key = event.key.toLowerCase();
+    const chosen = findTool(event, [SELECT, ...TOOLS.filter(item => course.id || !item.onCourse), ...toolsFor(selectedControl, selectedLeg, selection?.special)]);
     if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
       event.preventDefault();
       edit(key === 'y' || event.shiftKey ? 'redo' : 'undo');
+    } else if (chosen) {
+      event.preventDefault();
+      tool = chosen === SELECT ? null : chosen;
     } else if (key.startsWith('arrow') && selectedControl && event.target.closest('.map')) {
       event.preventDefault();
       const step = event.shiftKey ? 2 : 0.2; // millimeters

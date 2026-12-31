@@ -63,6 +63,7 @@ Climb isn't known while planning, so the pace has to contain it. The table shows
 The course setter can change the courses on the map. Purple Pen runs in the browser with its own event data and undo; the page only
 sends it small changes such as `{ op: 'moveControl', control, x, y }` (`Core/EventEditor.cs`), and draws what comes back.
 
+- Tools have keys (`App/src/lib/tools.js`): a letter, or Ctrl with a letter as in Purple Pen.
 - After each change the whole `.ppen` file is saved into IndexedDB of this browser (`App/src/lib/drafts.js`). It isn't on any other
   computer, and the browser can delete it with other data of the page, so the file can be downloaded too.
 - The controller sees nothing until the course setter sends the changes as a new version.

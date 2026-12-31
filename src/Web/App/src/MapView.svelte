@@ -79,6 +79,16 @@
     view = { x: mapX - (x - width / 2) / scale, y: mapY + (y - height / 2) / scale, scale };
   }
 
+  // When the header gets another row, the map stays where it was on the screen.
+  let lastHeight;
+  $effect(() => {
+    if (!height) return;
+    untrack(() => {
+      if (view && lastHeight && height !== lastHeight) view = { ...view, y: view.y + (height - lastHeight) / 2 / view.scale };
+      lastHeight = height;
+    });
+  });
+
   // What is being dragged, and how far in millimeters. It stays until the change is made, so that nothing jumps back.
   let drag = $state.raw(null);
   const course = $derived(drag?.what.control ? moveControl(saved, drag.what.control, drag.dx, drag.dy) : saved);

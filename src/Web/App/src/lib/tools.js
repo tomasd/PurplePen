@@ -1,25 +1,26 @@
 // Tools of the map while courses are being changed. "points" is how many clicks they need, and "least" how many are enough when it is open.
+// "key" chooses the tool from the keyboard, and "icon" is a path in a square of 16.
 // "kind" is a control and "special" another object, both by their names in Purple Pen. The others work on what is selected.
 const area = 'Klikaj na rohy, dvojklik ukončí.';
 const line = 'Klikaj na body, dvojklik ukončí.';
 
 export const TOOLS = [
-  { kind: 'Normal', name: 'Kontrola', points: 1, hint: 'Klikni na miesto. Klik na bledú kontrolu pridá tú, ktorá už v lese je.' },
-  { kind: 'Start', name: 'Štart', points: 1, hint: 'Klikni na miesto štartu alebo na iný štart.' },
-  { kind: 'Finish', name: 'Cieľ', points: 1, hint: 'Klikni na miesto cieľa alebo na iný cieľ.' },
-  { kind: 'CrossingPoint', name: 'Povinný priechod', points: 1, hint: 'Klikni na miesto priechodu.' },
-  { kind: 'MapExchange', name: 'Výmena mapy', points: 1, onCourse: true, hint: 'Klikni na miesto výmeny mimo kontroly.' },
-  { special: 'OOB', name: 'Zakázaná oblasť', points: Infinity, least: 3, hint: area },
-  { special: 'Dangerous', name: 'Nebezpečná oblasť', points: Infinity, least: 3, hint: area },
-  { special: 'Construction', name: 'Dočasná stavba', points: Infinity, least: 3, hint: area },
-  { special: 'Boundary', name: 'Neprekročiteľná hranica', points: Infinity, least: 2, hint: line },
-  { special: 'Forbidden', name: 'Zakázaná cesta', points: 1, hint: 'Klikni na cestu.' },
-  { special: 'OptCrossing', name: 'Priechod', points: 1, hint: 'Klikni na miesto priechodu.' },
-  { special: 'Water', name: 'Občerstvenie', points: 1, hint: 'Klikni na miesto.' },
-  { special: 'FirstAid', name: 'Prvá pomoc', points: 1, hint: 'Klikni na miesto.' },
-  { special: 'Text', name: 'Text', points: 2, hint: 'Klikni na dva protiľahlé rohy textu.' },
-  { special: 'Line', name: 'Čiara', points: Infinity, least: 2, hint: line },
-  { special: 'WhiteOut', name: 'Biela plocha', points: Infinity, least: 3, hint: area },
+  { kind: 'Normal', name: 'Kontrola', key: 'k', icon: 'M8 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11z', points: 1, hint: 'Klikni na miesto. Klik na bledú kontrolu pridá tú, ktorá už v lese je.' },
+  { kind: 'Start', name: 'Štart', key: 's', icon: 'M8 2.5L14 13H2z', points: 1, hint: 'Klikni na miesto štartu alebo na iný štart.' },
+  { kind: 'Finish', name: 'Cieľ', key: 'c', icon: 'M8 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11zM8 5.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z', points: 1, hint: 'Klikni na miesto cieľa alebo na iný cieľ.' },
+  { kind: 'CrossingPoint', name: 'Povinný priechod', key: 'p', icon: 'M4 2q5 6 0 12M12 2q-5 6 0 12', points: 1, hint: 'Klikni na miesto priechodu.' },
+  { kind: 'MapExchange', name: 'Výmena mapy', key: 'm', icon: 'M2 5h11l-2.5-2.5M14 11H3l2.5 2.5', points: 1, onCourse: true, hint: 'Klikni na miesto výmeny mimo kontroly.' },
+  { special: 'OOB', name: 'Zakázaná oblasť', key: 'z', icon: 'M4 2v12M8 2v12M12 2v12', points: Infinity, least: 3, hint: area },
+  { special: 'Dangerous', name: 'Nebezpečná oblasť', icon: 'M2 6l8 8M6 2l8 8M14 6l-8 8M10 2L2 10', points: Infinity, least: 3, hint: area },
+  { special: 'Construction', name: 'Dočasná stavba', icon: 'M2.5 3.5h11v9h-11z', points: Infinity, least: 3, hint: area },
+  { special: 'Boundary', name: 'Neprekročiteľná hranica', icon: 'M11 2L5 14', points: Infinity, least: 2, hint: line },
+  { special: 'Forbidden', name: 'Zakázaná cesta', icon: 'M3 3l10 10M13 3L3 13', points: 1, hint: 'Klikni na cestu.' },
+  { special: 'OptCrossing', name: 'Priechod', icon: 'M4 2q5 6 0 12M12 2q-5 6 0 12', points: 1, hint: 'Klikni na miesto priechodu.' },
+  { special: 'Water', name: 'Občerstvenie', key: 'o', icon: 'M4 4a4 1.5 0 1 0 8 0a4 1.5 0 1 0-8 0l1 9.5h6L12 4', points: 1, hint: 'Klikni na miesto.' },
+  { special: 'FirstAid', name: 'Prvá pomoc', icon: 'M6 2h4v4h4v4h-4v4H6v-4H2V6h4z', filled: true, points: 1, hint: 'Klikni na miesto.' },
+  { special: 'Text', name: 'Text', key: 't', icon: 'M3 4.5v-2h10v2M8 2.5v11M6 13.5h4', points: 2, hint: 'Klikni na dva protiľahlé rohy textu.' },
+  { special: 'Line', name: 'Čiara', icon: 'M2 12l4-7 4 5 4-7', points: Infinity, least: 2, hint: line },
+  { special: 'WhiteOut', name: 'Biela plocha', icon: 'M5 2.5H2.5V5M11 2.5h2.5V5M5 13.5H2.5V11M11 13.5h2.5V11', points: Infinity, least: 3, hint: area },
 ];
 
 export const SPECIAL_NAMES = {
@@ -27,10 +28,32 @@ export const SPECIAL_NAMES = {
   RegMark: 'Registračná značka', Rectangle: 'Obdĺžnik', Ellipse: 'Elipsa',
 };
 
-export const GAP = { op: 'gap', name: 'Prerušiť', points: 1, hint: 'Klikni na miesto, kde má byť medzera.' };
-export const CLOSE_GAP = { op: 'closeGap', name: 'Zavrieť medzeru', points: 1, hint: 'Klikni na medzeru.' };
-export const BEND = { op: 'bend', name: 'Pridať bod', points: 1, hint: 'Klikni na miesto, kadiaľ má čiara ísť.' };
-export const REMOVE_BEND = { op: 'removeBend', name: 'Odstrániť bod', points: 1, hint: 'Klikni na bod.' };
+export const GAP = { op: 'gap', name: 'Prerušiť', key: 'g', icon: 'M1 10.5l5-1.8M10 7.3l5-1.8', points: 1, hint: 'Klikni na miesto, kde má byť medzera.' };
+export const CLOSE_GAP = { op: 'closeGap', name: 'Zavrieť medzeru', key: 'shift+g', icon: 'M1 10.5l14-5', points: 1, hint: 'Klikni na medzeru.' };
+export const BEND = { op: 'bend', name: 'Pridať bod', key: 'b', icon: 'M2 11.5l6-7 6 7', points: 1, hint: 'Klikni na miesto, kadiaľ má čiara ísť.' };
+export const REMOVE_BEND = { op: 'removeBend', name: 'Odstrániť bod', key: 'shift+b', icon: 'M1 13h14M5.5 3l5 5M10.5 3l-5 5', points: 1, hint: 'Klikni na bod.' };
+
+export const SELECT = { name: 'Vybrať a\u00a0posúvať', key: 'v', icon: 'M4 2v11l3-3 2 4 1.6-.8-2-3.9H13z', filled: true };
+export const describeKey = tool => tool.key?.replace('shift+', 'Shift+').replace(/.$/, letter => letter.toUpperCase());
+export const nameWithKey = tool => tool.key ? `${tool.name} (${describeKey(tool)})` : tool.name;
+
+// The tools that can change what is selected.
+export function toolsFor(control, leg, special) {
+  if (control) return control.kind === 'Normal' || control.kind === 'Finish' ? [GAP, CLOSE_GAP] : [];
+  if (leg) return [BEND, ...(leg.bends.length ? [REMOVE_BEND] : []), GAP, ...(leg.hasGaps ? [CLOSE_GAP] : [])];
+  return special && hasFreePoints(special) ? [BEND, REMOVE_BEND] : [];
+}
+
+// Purple Pen chooses these with Ctrl. A letter alone is enough here.
+const WITH_CTRL = { a: 'k', b: 'b', 'shift+b': 'shift+b', g: 'g', 'shift+g': 'shift+g' };
+
+// Finds the tool for a pressed key, of these tools.
+export function findTool(event, tools) {
+  if (event.altKey) return undefined;
+  const pressed = (event.shiftKey ? 'shift+' : '') + event.key.toLowerCase();
+  const key = event.ctrlKey || event.metaKey ? WITH_CTRL[pressed] : pressed;
+  return tools.find(tool => tool.key && tool.key === key);
+}
 
 const pairs = points => Array.from({ length: points.length / 2 }, (_, index) => ({ x: points[index * 2], y: points[index * 2 + 1] }));
 const flat = points => points.flatMap(({ x, y }) => [x, y]);

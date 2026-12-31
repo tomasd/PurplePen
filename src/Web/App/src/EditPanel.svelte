@@ -3,7 +3,8 @@
   import Field from './Field.svelte';
   import SymbolPicker from './SymbolPicker.svelte';
   import { controlLabel } from './lib/courses.js';
-  import { BEND, CLOSE_GAP, GAP, hasFreePoints, REMOVE_BEND } from './lib/tools.js';
+  import { nameWithKey, toolsFor } from './lib/tools.js';
+  import ToolIcon from './ToolIcon.svelte';
 
   // "edit" makes a change and returns what it added, or null.
   let { event, course, courses, allSymbols, control, leg, special, shared, tool = $bindable(), edit, onselect } = $props();
@@ -25,8 +26,13 @@
   }
 </script>
 
-{#snippet tools(list)}
-  <div class="tool-group">{#each list as item (item.op)}<button aria-pressed={tool === item} onclick={() => tool = tool === item ? null : item}>{item.name}</button>{/each}</div>
+{#snippet tools()}
+  {const list = $derived(toolsFor(control, leg, special))}
+  {#if list.length}
+    <div class="tool-group">
+      {#each list as item (item.op)}<button title={nameWithKey(item)} aria-pressed={tool === item} onclick={() => tool = tool === item ? null : item}><ToolIcon tool={item} /> {item.name}</button>{/each}
+    </div>
+  {/if}
 {/snippet}
 
 {#if control}
@@ -46,7 +52,7 @@
         </Field>
       {/if}
     {/if}
-    {#if control.kind === 'Normal' || control.kind === 'Finish'}{@render tools([GAP, CLOSE_GAP])}{/if}
+    {@render tools()}
     {#if shared.length}
       <p class="text-quiet text-meta">Rovnako aj: {shared.join(', ')}. Zmena platí pre všetky.</p>
       {#if id}<button class="text-button" onclick={() => edit({ op: 'separateControl', course: id, control: control.id })}>Dať tejto trati vlastnú kópiu</button>{/if}
@@ -60,7 +66,7 @@
       {#each Object.entries(FLAGGING) as [value, name] (value)}<option {value}>{name}</option>{/each}
       {#if !(leg.flagging in FLAGGING)}<option value={leg.flagging} disabled>Výdaj mapy na úseku</option>{/if}
     </Field>
-    {@render tools([BEND, ...(leg.bends.length ? [REMOVE_BEND] : []), GAP, ...(leg.hasGaps ? [CLOSE_GAP] : [])])}
+    {@render tools()}
     <p class="text-quiet text-meta">Nová kontrola sa pridá do tohto úseku.</p>
   </section>
 {:else if special}
@@ -71,7 +77,7 @@
     {#if special.kind === 'OptCrossing'}
       <Field label="Otočenie, stupne" type="number" value={special.angle} save={angle => edit({ op: 'rotateSpecial', special: special.id, angle: Number(angle) })} />
     {/if}
-    {#if hasFreePoints(special)}{@render tools([BEND, REMOVE_BEND])}{/if}
+    {@render tools()}
     <fieldset class="stack">
       <legend>Na tratiach</legend>
       {#each courses as item (item.id)}

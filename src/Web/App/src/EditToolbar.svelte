@@ -1,6 +1,7 @@
 <script>
   // What a click on the map does while courses are being changed.
-  import { TOOLS } from './lib/tools.js';
+  import { describeKey, nameWithKey, SELECT, TOOLS } from './lib/tools.js';
+  import ToolIcon from './ToolIcon.svelte';
 
   let { tool = $bindable(), hasCourse, onfinish } = $props();
 
@@ -8,15 +9,25 @@
   const objects = TOOLS.filter(item => item.special);
 </script>
 
+{#snippet toolButton(item, isPressed, choose)}
+  <button title={nameWithKey(item)} aria-label={item.name} aria-keyshortcuts={describeKey(item)} aria-pressed={isPressed} onclick={choose}>
+    <ToolIcon tool={item} /> {item.name} <kbd>{describeKey(item)}</kbd>
+  </button>
+{/snippet}
+
 <div class="toolbar cluster" role="toolbar" aria-label="Nástroje">
   <div class="tool-group">
-    <button aria-pressed={!tool} onclick={() => tool = null}>Vybrať a&nbsp;posúvať</button>
-    {#each controls as item (item.name)}<button aria-pressed={tool === item} onclick={() => tool = item}>{item.name}</button>{/each}
+    {@render toolButton(SELECT, !tool, () => tool = null)}
+    {#each controls as item (item.name)}{@render toolButton(item, tool === item, () => tool = item)}{/each}
   </div>
-  <select aria-label="Pridať značku" data-active={!!tool?.special} value={tool?.special ?? ''} onchange={event => tool = objects.find(item => item.special === event.currentTarget.value) ?? null}>
-    <option value="">Pridať značku</option>
-    {#each objects as item (item.special)}<option value={item.special}>{item.name}</option>{/each}
-  </select>
+  <wa-dropdown size="s" onwa-select={event => tool = objects.find(item => item.special === event.detail.item.value)}>
+    <button slot="trigger" class="tool-menu" aria-pressed={!!tool?.special}>
+      {#if tool?.special}<ToolIcon {tool} /> {tool.name}{:else}Pridať značku{/if} <span aria-hidden="true">▾</span>
+    </button>
+    {#each objects as item (item.special)}
+      <wa-dropdown-item value={item.special}><span slot="icon"><ToolIcon tool={item} /></span>{item.name}{#if item.key}<kbd slot="details">{describeKey(item)}</kbd>{/if}</wa-dropdown-item>
+    {/each}
+  </wa-dropdown>
   {#if tool}
     <span class="text-quiet text-meta">{tool.hint}</span>
     {#if tool.points > 2}<button class="text-button" onclick={onfinish}>Hotovo</button>{/if}

@@ -1,12 +1,18 @@
-/* Changing courses. Exceptions: aria-pressed is the tool or symbol that is used now, data-active a chosen object of the list. */
+/* Changing courses. Exceptions: aria-pressed is the tool or symbol that is used now, data-filled an icon without lines. */
 .tool-group { display: flex; flex-wrap: wrap; width: fit-content; }
 .tool-group button { white-space: nowrap; min-height: 1.75rem; margin-inline-end: -1px; padding: 0 var(--wa-space-xs); background: var(--wa-color-surface-default); border: var(--wa-border-width-s) solid var(--wa-form-control-border-color); }
 .tool-group button:first-child { border-start-start-radius: var(--wa-border-radius-m); border-end-start-radius: var(--wa-border-radius-m); }
 .tool-group button:last-child { border-start-end-radius: var(--wa-border-radius-m); border-end-end-radius: var(--wa-border-radius-m); }
 .tool-group button:hover, .symbol-grid button:hover { background: var(--wa-color-neutral-fill-quiet); }
 :is(.tool-group, .symbol-grid) [aria-pressed='true'] { position: relative; z-index: 1; background: var(--color-selected); border-color: var(--wa-color-brand-fill-loud); }
-.toolbar select, .field :is(input, select) { font: inherit; color: inherit; min-height: 1.75rem; padding: 0 var(--wa-space-xs); background: var(--wa-color-surface-default); border: var(--wa-border-width-s) solid var(--wa-form-control-border-color); border-radius: var(--wa-border-radius-m); }
-.toolbar select[data-active='true'] { background: var(--color-selected); border-color: var(--wa-color-brand-fill-loud); }
+.field :is(input, select) { font: inherit; color: inherit; min-height: 1.75rem; padding: 0 var(--wa-space-xs); background: var(--wa-color-surface-default); border: var(--wa-border-width-s) solid var(--wa-form-control-border-color); border-radius: var(--wa-border-radius-m); }
+/* The same as a button of a group, but alone. */
+.tool-menu { min-height: 1.75rem; padding: 0 var(--wa-space-xs); white-space: nowrap; background: var(--wa-color-surface-default); border: var(--wa-border-width-s) solid var(--wa-form-control-border-color); border-radius: var(--wa-border-radius-m); }
+.tool-menu:hover { background: var(--wa-color-neutral-fill-quiet); }
+.tool-menu[aria-pressed='true'] { background: var(--color-selected); border-color: var(--wa-color-brand-fill-loud); }
+.tool-icon { width: 1rem; height: 1rem; vertical-align: -0.15em; fill: none; stroke: var(--color-course); stroke-width: 1.5; }
+.tool-icon[data-filled='true'] { fill: var(--color-course); stroke: none; }
+kbd { font: var(--type-meta); color: var(--wa-color-text-quiet); }
 
 .field { display: grid; grid-template-columns: 1fr 9rem; align-items: center; gap: var(--wa-space-s); }
 .field :is(input, select) { width: 100%; min-width: 0; }
@@ -50,5 +56,6 @@
   .toolbar[role='toolbar'] > *, .toolbar[role='toolbar'] .tool-group { flex: none; flex-wrap: nowrap; }
 }
 @media (pointer: coarse) {
-  .tool-group button, .toolbar select, .field :is(input, select), .control-order button { min-height: 2.5rem; }
+  .tool-group kbd { display: none; }
+  .tool-group button, .field :is(input, select), .control-order button { min-height: 2.5rem; }
 }

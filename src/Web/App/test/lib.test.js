@@ -4,7 +4,7 @@ import { decryptJson, encryptJson, importKey, newKey } from '../src/lib/crypto.j
 import { parseLink } from '../src/lib/api.js';
 import { approvalState, buildReview } from '../src/lib/review.js';
 import { courseFacts, estimate, missesTarget, neededPace, parsePace, parseTarget, plannedLength } from '../src/lib/plan.js';
-import { BEND, getHandles, makeChange, makeMove, REMOVE_BEND, TOOLS } from '../src/lib/tools.js';
+import { BEND, findTool, GAP, getHandles, makeChange, makeMove, REMOVE_BEND, TOOLS, toolsFor } from '../src/lib/tools.js';
 import { chooseLevel, planBlocks, planLevels, TILE, tileName, tilesInArea } from '../src/lib/tiles.js';
 
 const control = (id, x, y) => ({ id, kind: 'Normal', code: String(30 + id), number: id, x, y, text: '' });
@@ -144,6 +144,18 @@ describe('changes of courses', () => {
   test('an area keeps three corners', () => {
     expect(makeChange(REMOVE_BEND, [{ x: 9, y: 9 }], { special: area }).points).toEqual([0, 0, 10, 0, 0, 10]);
     expect(makeChange(REMOVE_BEND, [{ x: 0, y: 0 }], { special: { ...area, points: [0, 0, 10, 0, 10, 10] } })).toBe(null);
+  });
+
+  test('keys choose tools, with Ctrl only those of Purple Pen', () => {
+    const tools = [...TOOLS, ...toolsFor(null, leg, null)];
+    expect(findTool({ key: 'k' }, tools)).toBe(control);
+    expect(findTool({ key: 'a', ctrlKey: true }, tools)).toBe(control);
+    expect(findTool({ key: 'c', metaKey: true }, tools)).toBe(undefined);
+    expect(findTool({ key: 'B', shiftKey: true }, tools)).toBe(REMOVE_BEND);
+    expect(findTool({ key: 'g' }, TOOLS)).toBe(undefined);
+    expect(toolsFor({ kind: 'Normal' }, null, null)).toContain(GAP);
+    const keys = [...tools, GAP].map(tool => tool.key).filter(Boolean);
+    expect(new Set(keys).size).toBe(new Set([...tools, GAP].filter(tool => tool.key)).size);
   });
 
   test('dragging moves a control, a number, a bend and a corner', () => {
