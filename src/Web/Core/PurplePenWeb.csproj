@@ -7,6 +7,8 @@
     <RootNamespace>PurplePen.Web</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <WasmBuildNative>true</WasmBuildNative>
+    <!-- Without this, .NET is interpreted and a change of a course takes three times longer. -->
+    <RunAOTCompilation>true</RunAOTCompilation>
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- Textifier asks for cultures by name. -->
     <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
@@ -22,6 +24,11 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="SkiaSharp.NativeAssets.WebAssembly" />
     <PackageReference Include="HarfBuzzSharp.NativeAssets.WebAssembly" />
+  </ItemGroup>
+
+  <!-- Only reads and writes bitmaps, but compiled it is half of the download. -->
+  <ItemGroup>
+    <_AOT_InternalForceInterpretAssemblies Include="SixLabors.ImageSharp.dll" />
   </ItemGroup>
 
 </Project>

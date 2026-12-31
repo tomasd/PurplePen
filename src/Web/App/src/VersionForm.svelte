@@ -50,7 +50,7 @@
   <span class="text-strong">Súbor Purple Pen (.ppen)</span>
   <input type="file" accept=".ppen" disabled={!!progress} onchange={e => chooseEvent(e.currentTarget.files[0])}>
 </label>
-{#if reading}<p class="text-quiet" role="status">Čítam súbor. Prvýkrát sa sťahuje Purple Pen, asi 12 MB.</p>{/if}
+{#if reading}<p class="text-quiet" role="status">Čítam súbor. Prvýkrát sa sťahuje Purple Pen, asi 15 MB.</p>{/if}
 
 {#if event}
   <p class="summary">{event.title}, počet tratí: {event.courses.length}</p>

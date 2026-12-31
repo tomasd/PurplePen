@@ -15,7 +15,7 @@ Needs .NET 10 with `dotnet workload install wasm-tools`, and Node 22 or later.
 ```bash
 cd App
 npm install
-npm run core     # after a change of Core, PurplePenCore or MapModel
+npm run core     # after a change of Core, PurplePenCore or MapModel, takes some minutes
 npm start        # http://localhost:8787, data are kept in App/.wrangler
 npm test
 ```
