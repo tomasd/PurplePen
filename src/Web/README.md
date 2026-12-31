@@ -1,7 +1,7 @@
 # Course review in a web browser
 
 The course setter opens a `.ppen` file and its map, and sends a link to the controller. The controller comments on
-controls, legs and courses directly on the map, sees what has changed since the previous version, and approves courses.
+controls, legs and courses directly on the map, sees what has changed since the previous version, looks at older versions, and approves courses.
 
 - `Core/` is Purple Pen (PurplePenCore, MapModel and the Skia backend) compiled to WebAssembly. It reads the event and draws the map.
   Only the course setter's browser downloads it. It isn't in `PPen.slnx`, because it needs the `wasm-tools` workload.

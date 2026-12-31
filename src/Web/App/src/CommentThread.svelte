@@ -31,7 +31,7 @@
     {/if}
     <span class="text-quiet text-meta push-end">verzia {comment.version}</span>
   </div>
-  {#if place.missing}<p data-tone="waiting">{course ? 'V\u00a0aktuálnej verzii už na trati nie je.' : 'Trať už neexistuje.'}</p>{/if}
+  {#if place.missing}<p data-tone="waiting">{course ? 'V\u00a0zobrazenej verzii na trati nie je.' : 'Trať už neexistuje.'}</p>{/if}
   {#each comment.history as item, index (index)}
     <div>
       <b>{item.author}</b> <span class="text-quiet text-meta">({ROLE[item.role]}, {new Date(item.at).toLocaleString('sk', { day: 'numeric', month: 'numeric', hour: 'numeric', minute: '2-digit' })})</span>

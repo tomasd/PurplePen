@@ -34,6 +34,7 @@
   let activeComment = $state(null);
   let showClosed = $state(false);
   let showChanges = $state(true);
+  let oldVersion = $state(null); // the number of an older version that is shown instead of the last one
   let addingVersion = $state(false);
   let uploading = $state(false);
   let copied = $state(false);
@@ -52,8 +53,11 @@
   const isSetter = $derived(role === 'setter');
   const log = $derived(buildReview(entries));
   const withHash = (content, map) => ({ ...content, map, courses: content.courses.map(item => ({ ...item, mapHash: map.hash })) });
-  const current = $derived(editor ? withHash(editor.event, contents.at(-1).map) : contents.at(-1));
-  const previous = $derived(contents.at(editor ? -1 : -2));
+  // The number of the version that is shown. Older ones can only be looked at.
+  const shown = $derived(editor ? contents.length + 1 : oldVersion ?? contents.length);
+  const isOld = $derived(shown < contents.length);
+  const current = $derived(editor ? withHash(editor.event, contents.at(-1).map) : contents[shown - 1]);
+  const previous = $derived(contents[shown - 2]);
   const courses = $derived(current?.courses ?? []);
   const course = $derived(courses.find(item => item.id === courseId) ?? courses[0]);
   const changesOf = item => previous && item.kind !== 'All' ? compareCourses(previous.courses.find(old => old.id === item.id), item, current.mapScale) : null;
@@ -113,7 +117,7 @@
   // What has to be done about a course, in one word.
   function status(item) {
     if (item.kind === 'All') return { text: '' };
-    const approval = approvalState(log.approvals, item);
+    const approval = isOld ? null : approvalState(log.approvals, item);
     if (approval === 'approved') return { text: 'schválená', tone: 'done' };
     if (approval === 'outdated') return { text: 'zmenená po schválení', tone: 'waiting' };
     return changesOf(item) ? { text: 'zmenená', tone: 'waiting' } : { text: '' };
@@ -224,6 +228,14 @@
     if (tool?.op || tool?.onCourse) tool = null;
   }
 
+  // The draft stays in the browser, so changing of courses can continue later.
+  async function showVersion(number) {
+    if (editor && number <= contents.length) await leaveEditing();
+    if (editor) return;
+    oldVersion = number < contents.length ? number : null;
+    chooseCourse(courses.some(item => item.id === courseId) ? courseId : courses[0]?.id ?? null);
+  }
+
   // A component can have the focus only after it has been drawn for the first time.
   const focus = node => { node.updateComplete.then(() => node.focus()); };
 
@@ -272,7 +284,7 @@
     if (draft?.changed && !confirm('Máš tu neodoslané úpravy tratí a\u00a0tento súbor ich nahradí. Pokračovať?')) return;
     if (!await lockDraft()) throw new Error('Trate práve upravuješ na inej karte.');
     try {
-      const blob = await uploadVersion({ review, event, mapFile, previous: current, note, author: author.trim(), onProgress });
+      const blob = await uploadVersion({ review, event, mapFile, previous: contents.at(-1), note, author: author.trim(), onProgress });
       await keepFile(link.id, file, blob);
     } finally {
       unlockDraft();
@@ -328,6 +340,7 @@
       anchor = null;
       activeComment = null;
       view = 'map';
+      oldVersion = null;
       editor = opened;
     } catch (error) {
       stopEditing();
@@ -449,10 +462,10 @@
   <div class="app">
     <header class="toolbar cluster">
       <b class="text-title">{current.title}</b>
-      <span class="text-quiet text-meta">{isSetter ? 'Staviteľ' : 'Rozhodca'}, {editor ? `úpravy po verzii ${contents.length}` : `verzia ${contents.length}`}</span>
+      <span class="text-quiet text-meta">{isSetter ? 'Staviteľ' : 'Rozhodca'}, {editor ? 'neodoslané úpravy' : `verzia ${shown}${isOld ? ` z\u00a0${contents.length}` : ''}`}</span>
       <nav class="tabs" aria-label="Zobrazenie">
         <button aria-current={view === 'map' ? 'page' : null} onclick={() => view = 'map'}>Mapa</button>
-        <button aria-current={view === 'plan' ? 'page' : null} onclick={() => view = 'plan'}>Plán</button>
+        <button aria-current={view === 'plan' ? 'page' : null} onclick={() => { if (isOld) showVersion(contents.length); view = 'plan'; }}>Plán</button>
       </nav>
       {#if loadError}<span class="error" data-tone="attention" role="alert">{loadError}</span>
       {:else}<span data-tone={mine ? 'attention' : 'done'}>{mine ? `Čaká na teba: ${mine}` : 'Nič na teba nečaká'}</span>{/if}
@@ -466,6 +479,8 @@
         <wa-button appearance="outlined" size="s" onclick={downloadFile}>Stiahnuť .ppen</wa-button>
         <wa-button appearance="outlined" size="s" disabled={sending} onclick={leaveEditing}>Skončiť úpravy</wa-button>
         <wa-button variant="brand" size="s" disabled={!editor.changed || !author.trim() || sending} onclick={sendVersion}>{sending ? 'Posiela sa' : `Poslať ako verziu ${contents.length + 1}`}</wa-button>
+      {:else if isOld}
+        <wa-button variant="brand" size="s" onclick={() => showVersion(contents.length)}>Späť na poslednú verziu</wa-button>
       {:else if isSetter}
         <wa-button appearance="outlined" size="s" disabled={openingEditor} onclick={startEditing}>{openingEditor ? 'Otvára sa Purple Pen' : 'Upraviť trate'}</wa-button>
         <wa-button appearance="outlined" size="s" onclick={() => addingVersion = true}>Nahrať novú verziu</wa-button>
@@ -505,12 +520,15 @@
         {#if removedCourses.length}<section class="wide-only text-quiet">Zrušené trate: {removedCourses.map(item => item.name).join(', ')}</section>{/if}
 
         <h2 class="wide-only">Verzie</h2>
-        <section class="wide-only stack">
-          {#each log.versions.toReversed() as version (version.number)}
-            <div><b>{version.number}.</b> <span class="numeric">{new Date(version.at).toLocaleString('sk', { dateStyle: 'short', timeStyle: 'short' })}</span>
-              {#if version.note}<p class="text-quiet text-meta">{version.note}</p>{/if}</div>
+        <div class="course-list wide-only">
+          {#if editor}<button aria-current="true"><b>Tvoje úpravy</b><small class="text-quiet">neodoslané</small></button>{/if}
+          {#each log.versions.slice(0, contents.length).toReversed() as version (version.number)}
+            <button aria-current={version.number === shown} disabled={sending || openingEditor} onclick={() => showVersion(version.number)}>
+              <b>Verzia {version.number}</b><small class="text-quiet numeric">{new Date(version.at).toLocaleString('sk', { dateStyle: 'short', timeStyle: 'short' })}</small>
+              {#if version.note}<small class="text-quiet version-note">{version.note}</small>{/if}
+            </button>
           {/each}
-        </section>
+        </div>
         {#if isSetter}
           <section class="wide-only stack">
             <button class="text-button" onclick={replaceLink}>Zrušiť odkaz rozhodcu a&nbsp;vytvoriť nový</button>
@@ -534,17 +552,20 @@
             {#if selection.control?.symbols}<ControlDescription control={selection.control} symbols={current.symbols} />{/if}
             {#if selection.detail}<p>{selection.detail}</p>{/if}
             {#if selection.shared.length}<p class="text-quiet text-meta">Rovnako aj: {selection.shared.join(', ')}</p>{/if}
-            <wa-textarea class="label-hidden" label="Nová pripomienka" placeholder="Pripomienka" rows="3" maxlength="4000" {@attach focus} value={text} oninput={e => text = e.currentTarget.value}></wa-textarea>
-            <div class="cluster">
-              <wa-button variant="brand" size="s" disabled={!text.trim() || !author.trim() || busy} onclick={addComment}>Pridať pripomienku</wa-button>
-              <wa-button appearance="outlined" size="s" onclick={() => anchor = null}>Zrušiť</wa-button>
-            </div>
-            {#if !author.trim()}<p data-tone="attention">Najprv vyplň hore svoje meno.</p>{/if}
+            {#if isOld}<p class="text-quiet">Pripomienky sa píšu k&nbsp;poslednej verzii.</p>
+            {:else}
+              <wa-textarea class="label-hidden" label="Nová pripomienka" placeholder="Pripomienka" rows="3" maxlength="4000" {@attach focus} value={text} oninput={e => text = e.currentTarget.value}></wa-textarea>
+              <div class="cluster">
+                <wa-button variant="brand" size="s" disabled={!text.trim() || !author.trim() || busy} onclick={addComment}>Pridať pripomienku</wa-button>
+                <wa-button appearance="outlined" size="s" onclick={() => anchor = null}>Zrušiť</wa-button>
+              </div>
+              {#if !author.trim()}<p data-tone="attention">Najprv vyplň hore svoje meno.</p>{/if}
+            {/if}
           </section>
         {/if}
 
         {#if changes}
-          <h2>Zmeny od verzie {editor ? contents.length : contents.length - 1}</h2>
+          <h2>Zmeny od verzie {shown - 1}</h2>
           <section class="changes stack">
             {#if changes.newMap}<p>Zmenila sa mapa.</p>{/if}
             {#if changes.isNew}<p>Nová trať.</p>{/if}
@@ -554,32 +575,32 @@
             {#if changes.newObjects}<p>Zmenené zakázané oblasti, priechody alebo iné značky</p>{/if}
             {#if changes.reordered}<p>Zmenené poradie kontrol</p>{/if}
             {#if !changes.isNew && !changes.moved.length && !changes.added.length && !changes.removed.length && !changes.reordered && !changes.newObjects && !changes.newMap}<p>Zmenený kód, popis, prevýšenie alebo kreslenie úsekov.</p>{/if}
-            {#if !changes.isNew}<wa-checkbox size="s" checked={showChanges} onchange={e => showChanges = e.currentTarget.checked}>Ukázať pôvodné miesta na mape</wa-checkbox>{/if}
+            {#if !changes.isNew}<wa-checkbox size="s" checked={showChanges} onchange={e => showChanges = e.currentTarget.checked}>Čiarkovane ukázať miesta z&nbsp;verzie {shown - 1}</wa-checkbox>{/if}
           </section>
         {/if}
 
-        {#if isSent(course.id)}
+        {#if isOld ? courseComments.length : isSent(course.id)}
           <h2>Pripomienky na {course.name} ({courseComments.length})</h2>
           {#if !visibleComments.length}<section class="text-quiet">{courseComments.length ? 'Všetky sú uzavreté.' : 'Klikni na kontrolu alebo úsek na mape a\u00a0napíš, čo treba zmeniť.'}</section>{/if}
           {#each visibleComments as comment (comment.id)}
             <CommentThread {comment} {course} {role} {busy} hasAuthor={!!author.trim()} active={comment.id === activeComment} {save} onshow={() => showComment(comment.id, true)} />
           {/each}
           <section class="cluster">
-            <button class="text-button" onclick={() => select({ kind: 'course' })}>Pripomienka k&nbsp;celej trati</button>
+            {#if !isOld}<button class="text-button" onclick={() => select({ kind: 'course' })}>Pripomienka k&nbsp;celej trati</button>{/if}
             {#if courseComments.some(comment => comment.state === 'closed')}
               <wa-checkbox size="s" checked={showClosed} onchange={e => showClosed = e.currentTarget.checked}>Ukázať uzavreté</wa-checkbox>
             {/if}
           </section>
         {/if}
 
-        {#if orphans.length}
+        {#if !isOld && orphans.length}
           <h2>Na zrušených tratiach</h2>
           {#each orphans as comment (comment.id)}
             <CommentThread {comment} course={undefined} {role} {busy} hasAuthor={!!author.trim()} active={false} {save} />
           {/each}
         {/if}
 
-        {#if role === 'controller'}
+        {#if role === 'controller' && !isOld}
           {const approval = $derived(approvalState(log.approvals, course))}
           <section class="stack">
             {#if approval === 'approved'}
@@ -612,7 +633,7 @@
     {#if addingVersion}
       <div class="stack" style="--gap: var(--wa-space-m)">
         <p class="text-quiet">Pripomienky zostanú na svojich kontrolách. Použi ten istý súbor .ppen, v&nbsp;ktorom si trate upravil.</p>
-        <VersionForm askNote previous={current} submitLabel="Nahrať verziu {contents.length + 1}" onsubmit={addVersion} bind:uploading />
+        <VersionForm askNote previous={contents.at(-1)} submitLabel="Nahrať verziu {contents.length + 1}" onsubmit={addVersion} bind:uploading />
       </div>
     {/if}
   </wa-dialog>
