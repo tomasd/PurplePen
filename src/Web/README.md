@@ -83,10 +83,24 @@ sends it small changes such as `{ op: 'moveControl', control, x, y }` (`Core/Eve
 
 A person who has had the link could have saved everything. Replacing the link stops only later access.
 
-## Before it is deployed
+## Deployment
 
-Anyone who can open the page can create a review and upload files. Restrict that first, for example with Cloudflare Access on
-the path `/api/create`, which controllers don't need, and set a rule that deletes old reviews.
+Only signed-in people may create a review. Controllers don't sign in, the link is enough for them.
+[Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/) signs people in
+with a code sent by e-mail, and the server verifies its token (`App/worker/access.js`). Until Access is set up, nobody can create a review.
+
+1. In Cloudflare, add the domain, and an Access application for the path `/api/create` of the host name, with the e-mail addresses of course setters in its policy.
+2. In `App/wrangler.jsonc`, fill in `ACCESS_TEAM_DOMAIN` (`team.cloudflareaccess.com`) and `ACCESS_AUD` of the application, and add
+   `"routes": [{ "pattern": "review.example.com", "custom_domain": true }]`.
+3. `npx wrangler r2 bucket create purple-pen-review --jurisdiction eu`. The jurisdiction can't be changed later. Reviews themselves are in the EU too.
+4. `npm run core`, `npm run build`, `npx wrangler deploy`. A file can have at most 25 MiB, and `dotnet.native.wasm` has 23.2.
+5. Add a rate limiting rule for `/api/`, because every request with a made-up link reaches a Durable Object.
+
+`App/.dev.vars` turns signing in and the EU off for the server on a computer. It is never deployed.
+
+A review is deleted a year after its last change. The course setter is warned a month before that and can keep it for another year.
+Reviews from before this was added are kept. At most 500 MB of maps and courses can be uploaded to one review,
+and the course setter and the controller can each write 8 MB of comments and other entries.
 
 ## Not supported yet
 
