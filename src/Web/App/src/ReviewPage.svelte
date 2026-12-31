@@ -594,7 +594,7 @@
   <wa-dialog label="Upraviť trate" open={askingFile} onwa-hide={() => askingFile = false}>
     {#if askingFile}
       <div class="stack" style="--gap: var(--wa-space-m)">
-        <p class="text-quiet">Tento prehliadač nemá súbor .ppen poslednej verzie. Vyber ho a&nbsp;úpravy sa odvtedy budú ukladať sem. Nikam sa neposiela.</p>
+        <p class="text-quiet">Review má len to, čo treba na zobrazenie tratí. Na úpravy treba celý súbor .ppen a&nbsp;ten v&nbsp;tomto prehliadači ešte nie je. Vyber ten, z&nbsp;ktorého je posledná verzia. Od prvej zmeny si ho prehliadač pamätá, na server sa neposiela.</p>
         <label class="file-field">
           <span class="text-strong">Súbor Purple Pen (.ppen)</span>
           <input type="file" accept=".ppen" onchange={event => chooseDraft(event.currentTarget.files[0])}>
