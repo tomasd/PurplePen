@@ -105,8 +105,11 @@
   async function drop() {
     const { what, dx, dy } = drag;
     drag = { ...drag, dropped: true };
-    await editing?.onmove(what, dx, dy);
-    drag = null;
+    try {
+      await editing?.onmove(what, dx, dy);
+    } finally {
+      drag = null;
+    }
   }
 
   const toMap = ({ x, y }) => ({ x: view.x + (x - width / 2) / view.scale, y: view.y - (y - height / 2) / view.scale });

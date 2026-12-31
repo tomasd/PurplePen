@@ -104,8 +104,9 @@
     others: tool?.kind && course.id ? courses[0].controls.filter(item => item.kind === tool.kind && !course.controls.some(control => control.id === item.id)) : [],
     handles: getHandles(selectedLeg, selection?.special),
     onmove: (what, dx, dy) => {
-      const change = makeMove(what, dx, dy, { course, leg: selectedLeg, special: selection?.special });
       const control = course.controls.find(item => item.id === what.control);
+      if (what.control && !control) return; // It was deleted while being dragged.
+      const change = makeMove(what, dx, dy, { course, leg: selectedLeg, special: selection?.special });
       if (control) select({ kind: 'control', control: control.id, courseControl: control.courseControl });
       return edit(change);
     },
