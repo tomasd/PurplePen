@@ -361,6 +361,25 @@ namespace PurplePen.Mcp
             });
         }
 
+        [McpServerTool(Name = "crop_map", OpenWorld = false, Destructive = false)]
+        [Description("Cuts a rectangle out of an OCAD or OpenMapper map and saves it as a new map file of the same version. Lines and areas are cut exactly at the edge. " +
+                     "Coordinates and scale stay the same, so courses made on the whole map fit it. Texts and the legend outside of the rectangle are lost. The original file isn't changed.")]
+        public Task<string> CropMap(
+            [Description("Full path of the map file.")] string path,
+            [Description("Part to keep as x, y, width and height in mm from the top left corner of the map, as in view_map.")] double[] area,
+            [Description("Full path of the new file, with the same extension.")] string saveTo)
+        {
+            return RunAsync(() => {
+                string source = FullPath(path), newFile = FullPath(saveTo);
+                if (!string.Equals(Path.GetExtension(source), Path.GetExtension(newFile), StringComparison.OrdinalIgnoreCase))
+                    throw new ToolException("The new file must have the same extension as the map.");
+                createdFiles.CheckCanWrite(new string[] { newFile });
+                MapCropper.Result result = EventSession.CropMapFile(source, ParseArea(area) ?? throw new ToolException("Give an area."), newFile);
+                createdFiles.Add(newFile);
+                return Json(new { file = newFile, removedObjects = result.Removed, cutObjects = result.Cut, leftWholeOverTheEdge = result.Kept });
+            });
+        }
+
         private static RectangleF? ParseArea(double[]? area)
         {
             if (area == null)

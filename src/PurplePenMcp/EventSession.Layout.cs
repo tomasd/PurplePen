@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Text;
 using PurplePen.Graphics2D;
 using PurplePen.MapModel;
 
@@ -646,6 +647,43 @@ namespace PurplePen.Mcp
                 mapDisplay.SetMapFile(mapType, fileName);
                 texts = mapType == MapType.OCAD ? FindTexts(fileName, bounds, drawn) : Array.Empty<MapText>();
                 return CreatePng(mapDisplay, drawn, maxPixels);
+            }
+        }
+
+        /// <summary>
+        /// Saves a part of an OCAD or OpenMapper map as a new map file.
+        /// </summary>
+        /// <param name="area">Part to keep, in mm from the top left corner of the map.</param>
+        public static MapCropper.Result CropMapFile(string fileName, RectangleF area, string newFileName)
+        {
+            if (!File.Exists(fileName))
+                throw new ToolException("File not found: " + fileName);
+            if (!CoreMapUtil.ValidateMapFile(fileName, out float _, out float _, out Size _, out RectangleF bounds, out MapType mapType, out int? _, out string error))
+                throw new ToolException(error);
+            if (mapType != MapType.OCAD)
+                throw new ToolException("Only OCAD and OpenMapper maps can be cropped. For other maps set the print area.");
+
+            // Reading decrypts the map without telling, and then the new file would not be encrypted.
+            using (FileStream stream = File.OpenRead(fileName)) {
+                byte[] start = new byte[4];
+                if (stream.Read(start) == 4 && Encoding.ASCII.GetString(start) == "EMOC")
+                    throw new ToolException("This map is encrypted and can't be cropped.");
+            }
+
+            RectangleF kept = new RectangleF(bounds.Left + area.Left, bounds.Bottom - area.Bottom, area.Width, area.Height);
+            if (!kept.IntersectsWith(bounds))
+                throw new ToolException(FormattableString.Invariant($"That part is outside of the map, which is {bounds.Width:0} x {bounds.Height:0} mm."));
+
+            using (Map map = new Map(Services.TextMetricsProvider, Services.FileLoaderProvider.GetFileLoaderForDirectory(Path.GetDirectoryName(fileName)))) {
+                MapFileFormat format = InputOutput.ReadFile(fileName, map);
+                MapCropper.Result result = MapCropper.Crop(map, kept);
+                using (map.Read()) {
+                    if (!map.AllSymbols.Any())
+                        throw new ToolException("That part of the map is empty.");
+                }
+                // Not WriteFile, because that leaves a broken file if it fails.
+                File.WriteAllBytes(newFileName, InputOutput.WriteToBytes(map, newFileName, format));
+                return result;
             }
         }
 

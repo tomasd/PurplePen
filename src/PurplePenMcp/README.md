@@ -57,3 +57,12 @@ They become ordinary special objects of Purple Pen, so you can edit them there.
 - Logos, legends and rotated texts of a map become images. Its white areas are copied only on request.
 - Fonts that aren't installed are replaced by Roboto.
 - A layout that exists only in a PDF or picture can be viewed with `view_map` and made again with `add_layout`.
+
+## Cropping a map
+
+`crop_map` cuts a rectangle out of an OCAD or OpenMapper map and saves it as a new map file of the same version.
+Coordinates, scale and georeferencing don't change, so courses made on the whole map still fit.
+
+- Lines and areas are cut exactly at the edge. Dashed lines get new dashes from the cut, so the gaps can move.
+- Point symbols and texts stay whole if their middle is inside; images and rectangles if any part is.
+- Templates of the map are not cropped.

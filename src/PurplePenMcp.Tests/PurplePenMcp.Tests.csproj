@@ -21,6 +21,8 @@
     <None Include="..\TestFiles\pdfcourse\UWLetter.pdf" Link="TestFiles\pdf\UWLetter.pdf" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\MapModel\TestFiles\ocadimport\nonrenderable12.ocd" Link="TestFiles\layout\aligned.ocd" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\MapModel\TestFiles\openmapper\text2.omap" Link="TestFiles\layout\text2.omap" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\TestFiles\exportxml\TeanawayClipped.ocd" Link="TestFiles\crop\TeanawayClipped.ocd" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\MapModel\TestFiles\openmapper\NSeattleCollege.omap" Link="TestFiles\crop\NSeattleCollege.omap" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\MapModel\TestFiles\skia_render\layout_objects12.ocd" Link="TestFiles\layout\layout.ocd" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
