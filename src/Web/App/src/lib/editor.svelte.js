@@ -1,6 +1,6 @@
 // Changes courses. Purple Pen in the worker has the event; every change is saved into this browser at once.
 import { edit, openEditor, saveEditor, writeVersion } from '../core/core.js';
-import { putDraft } from './drafts.js';
+import { putDraft, putVersionFile } from './drafts.js';
 
 // Reasons that Core/EventEditor.cs gives.
 const REASONS = {
@@ -29,6 +29,7 @@ export class Editor {
   #name;
   #base;
   #dirty = false;
+  #edits; // resolves when no change is being made
   #saved; // resolves when everything has been saved, or could not be
 
   // Opens a draft, see drafts.js, for the review with the ID.
@@ -47,7 +48,13 @@ export class Editor {
   get name() { return this.#name; }
 
   // Makes a change, see Core/EventEditor.cs, or 'undo' or 'redo'. Returns what it has added, or null if it wasn't possible.
-  async edit(change) {
+  edit(change) {
+    const result = this.#edit(change);
+    this.#edits = Promise.allSettled([this.#edits, result]);
+    return result;
+  }
+
+  async #edit(change) {
     this.error = '';
     try {
       this.event = await edit(change);
@@ -79,6 +86,7 @@ export class Editor {
 
   // Resolves to false when the last change isn't in the browser.
   async finishSaving() {
+    await this.#edits;
     await this.#saved;
     return !this.saveError;
   }
@@ -91,5 +99,6 @@ export class Editor {
     this.#base = blob;
     this.changed = false;
     await this.#save();
+    await putVersionFile(this.#id, { name: this.#name, data: await saveEditor(), base: blob, changed: false }).catch(() => {});
   }
 }

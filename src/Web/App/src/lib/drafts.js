@@ -26,6 +26,12 @@ async function store(mode, action) {
 
 export const getDraft = id => store('readonly', drafts => drafts.get(id));
 export const removeDraft = id => store('readwrite', drafts => drafts.delete(id));
+// The files of versions are kept too, as drafts without changes, so that changes can be thrown away and older versions restored.
+const versionKey = (id, blob) => `${id} ${blob}`;
+export const getVersionFile = (id, blob) => getDraft(versionKey(id, blob));
+export const putVersionFile = (id, draft) => putDraft(versionKey(id, draft.base), draft);
+// Everything of a review.
+export const removeFiles = id => store('readwrite', drafts => drafts.delete(IDBKeyRange.bound(id, `${id} \uffff`)));
 export async function putDraft(id, draft) {
   await store('readwrite', drafts => drafts.put(draft, id));
   // Without this, a browser that is short of space may delete it.
@@ -35,7 +41,9 @@ export async function putDraft(id, draft) {
 // Keeps the file that a version was made from, so that its courses can be changed. Without it, the file has to be chosen again.
 export async function keepFile(id, file, base) {
   try {
-    await putDraft(id, { name: file.name, data: new Uint8Array(await file.arrayBuffer()), base, changed: false });
+    const draft = { name: file.name, data: new Uint8Array(await file.arrayBuffer()), base, changed: false };
+    await putDraft(id, draft);
+    await putVersionFile(id, draft);
   } catch {
     // The version is stored, so this isn't a failure.
   }

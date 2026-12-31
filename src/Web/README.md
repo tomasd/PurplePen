@@ -67,6 +67,8 @@ sends it small changes such as `{ op: 'moveControl', control, x, y }` (`Core/Eve
 - After each change the whole `.ppen` file is saved into IndexedDB of this browser (`App/src/lib/drafts.js`). It isn't on any other
   computer, and the browser can delete it with other data of the page, so the file can be downloaded too.
 - The controller sees nothing until the course setter sends the changes as a new version.
+- The file of each version made here is kept in the browser too. An older version can be restored, which adds it again as a new version,
+  and unsent changes can be thrown away.
 - Only one tab can change a review at a time. `.ppen` is a file for one person: it is written whole and two copies can't be merged.
   Work of more people at once would have to share the small changes, and use `.ppen` only to open, save and export.
 

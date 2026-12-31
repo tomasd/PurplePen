@@ -9,7 +9,7 @@
   import VersionForm from './VersionForm.svelte';
   import { makeLink, openReview } from './lib/api.js';
   import { anchorLabel, compareCourses, controlLabel, fingerprint, locate, sharedWith } from './lib/courses.js';
-  import { getDraft, keepFile, removeDraft } from './lib/drafts.js';
+  import { getDraft, getVersionFile, keepFile, putVersionFile, removeDraft, removeFiles } from './lib/drafts.js';
   import { Editor } from './lib/editor.svelte.js';
   import { formatKm, formatMeters } from './lib/format.js';
   import { approvalState, buildReview, waitsFor } from './lib/review.js';
@@ -236,6 +236,25 @@
     chooseCourse(courses.some(item => item.id === courseId) ? courseId : courses[0]?.id ?? null);
   }
 
+  // Older versions stay as they are. The restored one is added as a new version with the same content.
+  async function restoreVersion(number) {
+    if (!confirm(`Verzia ${number} sa pridá znova ako verzia ${contents.length + 1} a\u00a0uvidí ju aj rozhodca. Ostatné verzie zostanú v\u00a0zozname. Pokračovať?`)) return;
+    if (await save({ type: 'version', blob: log.versions[number - 1].blob, note: `Obnovená verzia ${number}` })) oldVersion = null;
+  }
+
+  async function discardDraft() {
+    if (!confirm(`Zahodiť všetky neodoslané úpravy a\u00a0vrátiť sa k\u00a0verzii ${contents.length}? Nedá sa to vrátiť.`)) return;
+    sending = true; // so that no other change is made
+    try {
+      await editor.finishSaving();
+      await removeDraft(link.id);
+      stopEditing();
+    } catch (error) {
+      actionError = `Úpravy sa nezahodili. ${error.message}`;
+    }
+    sending = false;
+  }
+
   // A component can have the focus only after it has been drawn for the first time.
   const focus = node => { node.updateComplete.then(() => node.focus()); };
 
@@ -272,7 +291,7 @@
     try {
       await review.deleteReview();
       removeMyReview(link.id);
-      await removeDraft(link.id).catch(() => {});
+      await removeFiles(link.id).catch(() => {});
       location.hash = '';
     } catch (error) {
       actionError = error.message;
@@ -281,6 +300,7 @@
 
   async function addVersion({ event, file, mapFile, note, onProgress }) {
     const draft = await getDraft(link.id).catch(() => null);
+    if (draft && !draft.changed) await putVersionFile(link.id, draft);
     if (draft?.changed && !confirm('Máš tu neodoslané úpravy tratí a\u00a0tento súbor ich nahradí. Pokračovať?')) return;
     if (!await lockDraft()) throw new Error('Trate práve upravuješ na inej karte.');
     try {
@@ -313,9 +333,12 @@
     openingEditor = true;
     try {
       const draft = await getDraft(link.id);
+      // The first change will replace it.
+      if (draft && !draft.changed) await putVersionFile(link.id, draft);
       const { blob } = log.versions.at(-1);
-      if (!draft || (!draft.changed && draft.base !== blob)) askingFile = true;
-      else if (!draft.changed || draft.base === blob || confirm('Medzitým pribudla novšia verzia. Pokračovať v\u00a0tvojich neodoslaných úpravách? Ak nie, vyberieš iný súbor .ppen a\u00a0prvá zmena v\u00a0ňom ich nahradí.')) await openDraft(draft);
+      const isKept = draft && (draft.base === blob || (draft.changed && confirm('Medzitým pribudla novšia verzia. Pokračovať v\u00a0tvojich neodoslaných úpravách? Ak nie, otvorí sa posledná verzia a\u00a0prvá zmena v\u00a0nej ich nahradí.')));
+      const opened = isKept ? draft : await getVersionFile(link.id, blob);
+      if (opened) await openDraft(opened);
       else askingFile = true;
     } catch (error) {
       actionError = `Úpravy sa nepodarilo otvoriť. ${error.message}`;
@@ -354,7 +377,10 @@
     openingEditor = true;
     actionError = '';
     try {
-      await openDraft({ name: file.name, data: new Uint8Array(await file.arrayBuffer()), base: log.versions.at(-1).blob, changed: false });
+      const draft = { name: file.name, data: new Uint8Array(await file.arrayBuffer()), base: log.versions.at(-1).blob, changed: false };
+      await openDraft(draft);
+      // Another file could have been chosen, so it is kept only when it has the same courses as the version.
+      if (editor && !courses.some(changesOf)) await putVersionFile(link.id, draft).catch(() => {});
     } catch (error) {
       actionError = `Úpravy sa nepodarilo otvoriť. ${error.message}`;
     }
@@ -480,6 +506,7 @@
         <wa-button appearance="outlined" size="s" disabled={sending} onclick={leaveEditing}>Skončiť úpravy</wa-button>
         <wa-button variant="brand" size="s" disabled={!editor.changed || !author.trim() || sending} onclick={sendVersion}>{sending ? 'Posiela sa' : `Poslať ako verziu ${contents.length + 1}`}</wa-button>
       {:else if isOld}
+        {#if isSetter}<wa-button appearance="outlined" size="s" disabled={busy || !author.trim()} onclick={() => restoreVersion(shown)}>Nastaviť ako poslednú</wa-button>{/if}
         <wa-button variant="brand" size="s" onclick={() => showVersion(contents.length)}>Späť na poslednú verziu</wa-button>
       {:else if isSetter}
         <wa-button appearance="outlined" size="s" disabled={openingEditor} onclick={startEditing}>{openingEditor ? 'Otvára sa Purple Pen' : 'Upraviť trate'}</wa-button>
@@ -531,6 +558,7 @@
         </div>
         {#if isSetter}
           <section class="wide-only stack">
+            {#if editor?.changed}<button class="text-button" disabled={sending} onclick={discardDraft}>Zahodiť neodoslané úpravy</button>{/if}
             <button class="text-button" onclick={replaceLink}>Zrušiť odkaz rozhodcu a&nbsp;vytvoriť nový</button>
             <button class="text-button" onclick={removeReview}>Zmazať zo servera</button>
           </section>
