@@ -237,6 +237,16 @@ namespace PurplePenMcp.Tests
         }
 
         [Test]
+        public void CoursesAreInOnePdf()
+        {
+            Id<Course>[] courses = session.FindCourses(null).Take(2).ToArray();
+            string one = session.ExportPdf(courses, folder)[0];
+            string all = session.ExportSinglePdf(courses, folder);
+            Assert.That(new FileInfo(all).Length, Is.GreaterThan(new FileInfo(one).Length));
+            Assert.That(session.ExportSinglePdf(courses, folder), Is.EqualTo(all));      // it may overwrite its own file
+        }
+
+        [Test]
         public void RenderShowsCourse()
         {
             Id<Course> course = session.FindCourses(null)[0];

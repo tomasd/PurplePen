@@ -412,12 +412,16 @@ namespace PurplePen.Mcp
         }
 
         [McpServerTool(Name = "export_pdf", OpenWorld = false, Destructive = false)]
-        [Description("Creates a PDF file for each course, with the current changes. Files that this server didn't create, or that were changed since, are never overwritten.")]
+        [Description("Creates a PDF file for each course, or one file with all of them, with the current changes. Files that this server didn't create, or that were changed since, are never overwritten.")]
         public Task<string> ExportPdf(
             [Description("Full path of an existing folder.")] string folder,
-            [Description("Course names, or omit for every course.")] string[]? courses = null)
+            [Description("Course names, or omit for every course.")] string[]? courses = null,
+            [Description("Put all courses into one file.")] bool singleFile = false)
         {
-            return RunAsync(() => Json(new { files = Session.ExportPdf(Session.FindCourses(courses), FullPath(folder)) }));
+            return RunAsync(() => {
+                Id<Course>[] ids = Session.FindCourses(courses);
+                return Json(new { files = singleFile ? new string[] { Session.ExportSinglePdf(ids, FullPath(folder)) } : Session.ExportPdf(ids, FullPath(folder)) });
+            });
         }
 
         private EventSession Session => session ?? throw new ToolException("No event is open. Call open_event first.");

@@ -625,6 +625,26 @@ namespace PurplePen.Mcp
             return result.ToArray();
         }
 
+        /// <summary>
+        /// Creates one PDF file with the pages of all given courses. Returns the name of the file.
+        /// </summary>
+        public string ExportSinglePdf(Id<Course>[] courses, string directory)
+        {
+            CoursePdfSettings settings = new CoursePdfSettings() {
+                AllCourses = false,
+                CourseIds = courses,
+                FileCreation = CoursePdfSettings.PdfFileCreation.SingleFile,
+                ShowProgressDialog = false,
+                outputDirectory = directory
+            };
+            createdFiles.CheckCanWrite(controller.OverwritingPdfFiles(settings));
+            if (!controller.CreateCoursePdfs(settings))
+                throw new ToolException("The PDF could not be created. " + string.Join(" ", ui.TakeMessages()));
+            string file = controller.OverwritingPdfFiles(settings).Single();
+            createdFiles.Add(file);
+            return file;
+        }
+
         // Make a change to the event that can be undone as a whole. If it fails, nothing is changed.
         private void Change(string name, Action action)
         {
