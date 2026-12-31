@@ -5,9 +5,9 @@ body {
   color: var(--wa-color-text-normal);
   background: var(--wa-color-surface-lowered);
 }
-h1, h2, p { margin: 0; }
+h1, h2, h3, p { margin: 0; }
 h1 { font: var(--type-page-title); text-wrap: balance; }
-h2 { font: var(--type-heading); text-wrap: balance; }
+h2, h3 { font: var(--type-heading); text-wrap: balance; }
 p { max-width: var(--size-line); text-wrap: pretty; }
 b, strong { font-weight: var(--wa-font-weight-bold); }
 small { font: var(--type-meta); }

@@ -1,3 +1,4 @@
+import { allCategories, courseNames, eventFileName, setChosen, setLetter } from '../src/lib/categories.js';
 import { describe, expect, test } from 'vitest';
 import { anchorLabel, compareCourses, fingerprint, locate, moveControl, sharedWith } from '../src/lib/courses.js';
 import { decryptJson, encryptJson, importKey, newKey } from '../src/lib/crypto.js';
@@ -205,6 +206,35 @@ describe('plan', () => {
     const facts = courseFacts(course([control(1, 0, 0), control(2, 10, 0), control(3, 10, 10), control(4, 20, 10)]));
     expect(facts).toMatchObject({ controls: 4, averageLeg: 1, averageTurn: 90 });
     expect(courseFacts({ controls: [], legs: [] }).longest).toBeNull();
+  });
+});
+
+describe('categories', () => {
+  test('makes one course for each letter', () => {
+    const chosen = setLetter(setLetter({ W35: [], M21: [] }, ['M21'], 'E', true), ['M21', 'M18'], 'A', true);
+    expect(courseNames(chosen, '')).toEqual(['M18A', 'M21A', 'M21E', 'W35']);
+    expect(courseNames(setLetter(chosen, ['M21'], 'E', false), '')).toEqual(['M18A', 'M21A', 'W35']);
+  });
+
+  test('starts with all of them', () => {
+    const names = courseNames(allCategories(), '');
+    expect(names).toHaveLength(32);
+    expect([names[0], names.at(-1)]).toEqual(['M10', 'W75']);
+  });
+
+  test('keeps letters when a chosen category is chosen again', () => {
+    const chosen = setChosen({ M21: ['A'] }, ['M21', 'M35'], true);
+    expect(chosen).toEqual({ M21: ['A'], M35: [] });
+    expect(setChosen(chosen, ['M21'], false)).toEqual({ M35: [] });
+  });
+
+  test('adds written ones without repeating', () => {
+    expect(courseNames({ M21: [] }, ' Open, M21\nOpen;; Náborová 2 ')).toEqual(['M21', 'Open', 'Náborová 2']);
+  });
+
+  test('names the file', () => {
+    expect(eventFileName(' Jarný pohár 1/2: Borinka ')).toBe('Jarný pohár 1 2 Borinka.ppen');
+    expect(eventFileName('???')).toBe('preteky.ppen');
   });
 });
 

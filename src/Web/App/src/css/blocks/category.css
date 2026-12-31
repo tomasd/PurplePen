@@ -1,0 +1,7 @@
+/* Categories of a new event. Exception: data-all is the row that changes all of them. */
+.category-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--wa-space-m) var(--wa-space-l); }
+.category { display: flex; justify-content: space-between; align-items: center; gap: var(--wa-space-s); padding-block: var(--wa-space-3xs); border-block-end: var(--wa-border-width-s) solid var(--wa-color-neutral-border-quiet); }
+.category .check { flex: 1; }
+.category .tool-group button { min-width: 1.75rem; }
+.category[data-all] { background: var(--wa-color-surface-lowered); font-weight: var(--wa-font-weight-bold); }
+@media (pointer: coarse) { .category .tool-group button { min-width: 2.5rem; } }

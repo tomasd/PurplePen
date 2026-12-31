@@ -18,8 +18,8 @@ namespace PurplePen.Web
     /// </summary>
     public class EventWriter
     {
-        // The language of the web page.
-        private const string Language = "sk";
+        /// <summary>The language of the web page.</summary>
+        public const string Language = "sk";
 
         // A course as it was written: the objects that it is made of, JSON and drawings.
         private record WrittenCourse(List<object> Parts, string Json, Dictionary<string, string> Drawings);

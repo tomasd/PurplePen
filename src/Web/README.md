@@ -52,6 +52,12 @@ On a touch screen the same roles are larger, except the page title, and body tex
 Paragraphs are at most `--size-line` wide. Numbers in tables are aligned to the end with `.numeric`. Numbers with units are written by
 `lib/format.js`, and one-letter Slovak words are followed by a non-breaking space.
 
+## New event
+
+A new event needs only a map: OCAD, OpenOrienteering Mapper or a picture. `Core/EventCreator.cs` makes a `.ppen` file from it, with the
+settings that the wizard of Purple Pen has, and one course without controls for each category (`App/src/lib/categories.js`). Maps up to
+1:5000 get the sprint standard. From there on it is the same as when an existing `.ppen` file is uploaded.
+
 ## Plan
 
 One table of all courses, with a target time and the pace of the winner in this terrain. Together they give the length to aim for
@@ -91,8 +97,8 @@ the path `/api/create`, which controllers don't need, and set a rule that delete
 ## Not supported yet
 
 - Maps in PDF, and template files that an OCAD map refers to.
-- Changing the map, the order on courses with variations, relays, images, description sheets and print areas, and making an event
-  without a `.ppen` file. Purple Pen can do these with the downloaded file, and what they made is kept.
+- Changing the map, the order on courses with variations, relays, images, description sheets and print areas.
+  Purple Pen can do these with the downloaded file, and what they made is kept.
 - Description sheets and images on the course. Descriptions of controls are in the panel.
 - Route choices.
 - Other languages than Slovak. Descriptions of controls are in Slovak whatever language the `.ppen` file has.

@@ -43,6 +43,11 @@ const functions = {
     core.WriteFile(`event/${name}`, data);
     return JSON.parse(core.ReadEvent(`event/${name}`));
   },
+  readMap: (core, name, data) => {
+    core.WriteFile(`event/${name}`, data);
+    return JSON.parse(core.ReadMap(`event/${name}`));
+  },
+  createEvent: (core, options) => core.CreateEvent(options),
   openEditor: (core, name, data) => {
     core.WriteFile(`event/${name}`, data);
     return { event: JSON.parse(core.OpenEditor(`event/${name}`)), allSymbols: JSON.parse(core.GetSymbols()) };

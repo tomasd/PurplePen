@@ -18,6 +18,7 @@ namespace PurplePen.Web
     {
         private static MapDisplay? mapDisplay;
         private static EventEditor? editor;
+        private static EventCreator? creator;
 
         /// <summary>
         /// Does nothing. The web application calls the exported functions.
@@ -66,6 +67,27 @@ namespace PurplePen.Web
             eventDB.Load(Path.Combine(AppContext.BaseDirectory, path));
             return new EventWriter(eventDB).Write();
         }
+
+        /// <summary>
+        /// Reads a map to make a new event from it.
+        /// </summary>
+        /// <param name="path">Path of a file written by WriteFile.</param>
+        /// <returns>The type, scale and resolution of the map as JSON, see EventCreator.</returns>
+        [JSExport]
+        public static string ReadMap(string path)
+        {
+            creator = null;
+            creator = new EventCreator(Path.Combine(AppContext.BaseDirectory, path));
+            return creator.WriteMap();
+        }
+
+        /// <summary>
+        /// Makes a new event from the map that was read last.
+        /// </summary>
+        /// <param name="options">JSON text, see EventCreator.</param>
+        /// <returns>The event as .ppen.</returns>
+        [JSExport]
+        public static byte[] CreateEvent(string options) => (creator ?? throw new InvalidOperationException("No map has been read.")).Create(options);
 
         /// <summary>
         /// Opens a Purple Pen file to change it. Only one can be open.
