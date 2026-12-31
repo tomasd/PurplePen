@@ -3,6 +3,17 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 
 let keys;
 
+// Whether a path belongs to Purple Pen compiled to WebAssembly, which only course setters may download. A path can be
+// written in several ways that lead to the same file, so anything that looks like it counts.
+export function isCore(path) {
+  try {
+    for (let decoded; (decoded = decodeURIComponent(path)) !== path;) path = decoded;
+  } catch {
+    return true;
+  }
+  return /(^|[\\/])core([\\/]|$)/i.test(path);
+}
+
 // Returns the e-mail address of the signed-in person, or null. The token is verified, because a request could come around Access.
 export async function getEmail(request, { ACCESS_TEAM_DOMAIN: domain, ACCESS_AUD: audience }, getKey) {
   const token = request.headers.get('Cf-Access-Jwt-Assertion');

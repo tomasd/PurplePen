@@ -6,7 +6,7 @@
   "preview_urls": false,
   // Cloudflare Access that protects /api/create. Without these nobody can create a review. See "Deployment" in the README.
   "vars": { "ACCESS_TEAM_DOMAIN": "", "ACCESS_AUD": "" },
-  "assets": { "directory": "dist", "run_worker_first": ["/api/*"] },
+  "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": true },
   "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "purple-pen-review", "jurisdiction": "eu" }],
   "durable_objects": { "bindings": [{ "name": "REVIEWS", "class_name": "Review" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Review"] }]

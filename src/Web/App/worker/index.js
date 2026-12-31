@@ -1,7 +1,7 @@
 // The server of reviews. It keeps encrypted data and knows only who may read and write it.
 // Every review has a log of entries in its own Durable Object, and larger files (blobs) in R2.
 import { DurableObject } from 'cloudflare:workers';
-import { getEmail } from './access.js';
+import { getEmail, isCore } from './access.js';
 
 const MAX_ENTRY = 64 * 1024;
 const MAX_BLOB = 10 * 1024 * 1024;
@@ -220,6 +220,12 @@ async function handle(request, env) {
 
 export default {
   async fetch(request, env) {
+    const { pathname } = new URL(request.url);
+    if (!pathname.startsWith('/api/')) {
+      // Cloudflare Access protects these files too, but it compares only the path as it was written.
+      if (isCore(pathname) && !env.LOCAL && !await getEmail(request, env)) return new Response(null, { status: 403 });
+      return env.ASSETS.fetch(request);
+    }
     const response = await handle(request, env);
     response.headers.set('Cache-Control', 'no-store');
     return response;

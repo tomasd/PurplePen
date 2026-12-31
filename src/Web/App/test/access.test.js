@@ -1,6 +1,6 @@
 import { generateKeyPair, SignJWT } from 'jose';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { getEmail } from '../worker/access.js';
+import { getEmail, isCore } from '../worker/access.js';
 
 const env = { ACCESS_TEAM_DOMAIN: 'club.cloudflareaccess.com', ACCESS_AUD: 'app' };
 let ours, other;
@@ -25,4 +25,10 @@ describe('Cloudflare Access', () => {
     expect(await check({ settings: { ACCESS_TEAM_DOMAIN: '', ACCESS_AUD: '' } })).toBeNull();
     expect(await check({ settings: {} })).toBeNull();
   });
+});
+
+test('only files of Purple Pen are for course setters, however their path is written', () => {
+  for (const path of ['/core', '/core/', '/core/_framework/dotnet.js', '/%63ore/a', '/%2563ore/a', '/core%2Fa', '//core/a', '/x/..%2fcore/a', '/CORE/a', '/core%5Ca', '/%'])
+    expect(isCore(path), path).toBe(true);
+  for (const path of ['/', '/index.html', '/icon.svg', '/assets/core-1a2b.js', '/assets/index-score.css']) expect(isCore(path), path).toBe(false);
 });
