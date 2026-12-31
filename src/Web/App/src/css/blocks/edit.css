@@ -35,7 +35,7 @@ kbd { font: var(--type-meta); color: var(--wa-color-text-quiet); }
 
 /* The cross in the middle of a control. The mouse pointer would cover it. */
 .map .cross { fill: none; stroke: var(--color-cross); shape-rendering: crispEdges; }
-.map[data-aiming='true'], .map[data-aiming='true'] [data-drag] { cursor: none; }
+.map.map[data-aiming='true'], .map.map[data-aiming='true'] [data-drag] { cursor: none; }
 .map[data-aiming='true'] .course[data-selected='true'] .area { stroke: none; }
 .map .course[data-preview='true'] { pointer-events: none; }
 

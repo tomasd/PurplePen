@@ -94,7 +94,8 @@
   const course = $derived(drag?.what.control ? moveControl(saved, drag.what.control, drag.dx, drag.dy) : saved);
   const moved = (kind, id) => drag?.what[kind] === id ? drag : { dx: 0, dy: 0 };
   let placed = $state.raw([]); // points that the tool already has
-  let cursor = $state.raw(null); // where the mouse is
+  let mouse = $state.raw(null); // its position on the screen
+  const cursor = $derived(mouse && view && toMap(mouse));
   const tool = $derived(editing?.tool);
   $effect(() => {
     tool;
@@ -144,7 +145,7 @@
   }
   function move(event) {
     const now = position(event);
-    if (tool && view) cursor = toMap(now);
+    if (editing) mouse = now;
     const before = pointers.get(event.pointerId);
     if (!before) return;
     if (!dragged && pointers.size === 1 && Math.hypot(now.x - before.x, now.y - before.y) < 5) return;
@@ -230,8 +231,8 @@
 
 <svelte:window onkeydown={keydown} />
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
-<div class="map" data-tool={!!tool} data-aiming={!!crossed && (!!tool || (dragged && !!drag))} bind:this={element} bind:clientWidth={width} bind:clientHeight={height} {@attach wheel} role="group" aria-label="Mapa s traťou {course.name}"
-  onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onpointerleave={() => cursor = null} onclick={event => { if (dragged) return; if (tool) place(event); else onselect(null); }}>
+<div class="map" data-tool={!!tool} data-aiming={!!crossed && (!!tool || (dragged && !!drag?.what.control))} bind:this={element} bind:clientWidth={width} bind:clientHeight={height} {@attach wheel} role="group" aria-label="Mapa s traťou {course.name}"
+  onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onpointerleave={() => mouse = null} onclick={event => { if (dragged) return; if (tool) place(event); else onselect(null); }}>
   {#if view}
     {#each tiles as tile (tile.name)}
       {#if urls.get(tile.name)}

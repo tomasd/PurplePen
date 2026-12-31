@@ -9,7 +9,7 @@
   const TITLES = ['Kód', 'Ktorý z\u00a0viacerých', 'Objekt', 'Vzhľad', 'Rozmery alebo križovanie', 'Poloha kontroly', 'Iné'];
   let box = $state(2); // index in TITLES
   const column = $derived(box - 1); // index in the symbols of the control
-  const select = input => input.select();
+  const select = input => { input.focus(); input.select(); };
 
   // A second object can be in column E, for a crossing or a junction.
   const choices = $derived(allSymbols.filter(symbol => symbol.kind === COLUMNS[column]));
