@@ -58,6 +58,17 @@ One table of all courses, with a target time and the pace of the winner in this 
 before anything is drawn. When the course is drawn, its length and the pace give the estimated time, plus and minus 10 %.
 Climb isn't known while planning, so the pace has to contain it. The table shows the climb from the `.ppen` file only as a fact.
 
+## Changing courses
+
+The course setter can change the courses on the map. Purple Pen runs in the browser with its own event data and undo; the page only
+sends it small changes such as `{ op: 'moveControl', control, x, y }` (`Core/EventEditor.cs`), and draws what comes back.
+
+- After each change the whole `.ppen` file is saved into IndexedDB of this browser (`App/src/lib/drafts.js`). It isn't on any other
+  computer, and the browser can delete it with other data of the page, so the file can be downloaded too.
+- The controller sees nothing until the course setter sends the changes as a new version.
+- Only one tab can change a review at a time. `.ppen` is a file for one person: it is written whole and two copies can't be merged.
+  Work of more people at once would have to share the small changes, and use `.ppen` only to open, save and export.
+
 ## How data are protected
 
 - The map and courses are encrypted in the browser. The `.ppen` file and the map file never leave the computer, only courses and
@@ -77,6 +88,8 @@ the path `/api/create`, which controllers don't need, and set a rule that delete
 ## Not supported yet
 
 - Maps in PDF, and template files that an OCAD map refers to.
+- Changing the map, the order on courses with variations, relays, images, description sheets and print areas, and making an event
+  without a `.ppen` file. Purple Pen can do these with the downloaded file, and what they made is kept.
 - Description sheets and images on the course. Descriptions of controls are in the panel.
 - Route choices.
 - Other languages than Slovak. Descriptions of controls are in Slovak whatever language the `.ppen` file has.

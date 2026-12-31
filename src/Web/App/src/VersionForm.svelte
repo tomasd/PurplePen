@@ -5,20 +5,22 @@
   let { previous = null, askNote = false, submitLabel, onsubmit, uploading = $bindable(false) } = $props();
 
   let event = $state.raw(null);
+  let file = $state.raw(null); // the .ppen file
   let mapFile = $state.raw(null);
   let note = $state('');
   let error = $state('');
   let progress = $state(null);
   let reading = $state(false);
 
-  async function chooseEvent(file) {
-    if (!file) return;
+  async function chooseEvent(chosen) {
+    if (!chosen) return;
     error = '';
     event = null;
     mapFile = null;
     reading = true;
     try {
-      event = await openEventFile(file);
+      event = await openEventFile(chosen);
+      file = chosen;
       if (event.mapType === 'PDF' || event.mapType === 'None') {
         error = event.mapType === 'PDF' ? 'Mapa v\u00a0PDF sa v\u00a0prehliadači zatiaľ nedá použiť. Funguje OCAD, OpenOrienteering Mapper a\u00a0obrázok.'
           : 'Preteky nemajú mapu.';
@@ -35,7 +37,7 @@
     uploading = true;
     progress = { text: 'Pripravujem', part: 0 };
     try {
-      await onsubmit({ event, mapFile, note: note.trim(), onProgress: (text, part) => progress = { text, part } });
+      await onsubmit({ event, file, mapFile, note: note.trim(), onProgress: (text, part) => progress = { text, part } });
     } catch (reason) {
       error = `Nepodarilo sa to uložiť. ${reason.message}`;
     }

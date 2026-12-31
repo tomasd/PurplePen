@@ -8,6 +8,8 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <WasmBuildNative>true</WasmBuildNative>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Textifier asks for cultures by name. -->
+    <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
     <PublishTrimmed>true</PublishTrimmed>
     <TrimMode>partial</TrimMode>
     <CompressionEnabled>false</CompressionEnabled>

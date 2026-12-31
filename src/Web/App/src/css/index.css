@@ -12,6 +12,7 @@
 @import url('./blocks/control-description.css') layer(blocks);
 @import url('./blocks/course-list.css') layer(blocks);
 @import url('./blocks/comment.css') layer(blocks);
+@import url('./blocks/edit.css') layer(blocks);
 @import url('./blocks/map.css') layer(blocks);
 @import url('./blocks/panel.css') layer(blocks);
 @import url('./blocks/plan-table.css') layer(blocks);

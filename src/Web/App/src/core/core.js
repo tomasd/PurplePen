@@ -33,5 +33,9 @@ function call(name, ...args) {
 }
 
 export const readEvent = (name, data) => call('readEvent', name, data);
+export const openEditor = (name, data) => call('openEditor', name, data);
+export const edit = change => call('edit', typeof change === 'string' ? change : JSON.stringify(change)); // 'undo', 'redo' or see EventEditor.cs
+export const writeVersion = () => call('writeVersion');
+export const saveEditor = () => call('saveEditor');
 export const loadMap = (name, data, type, dpi) => call('loadMap', name, data, type, dpi);
 export const renderTiles = options => call('renderTiles', options);

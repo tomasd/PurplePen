@@ -1,5 +1,6 @@
 <script>
   import { createReview, makeLink, openReview } from './lib/api.js';
+  import { keepFile } from './lib/drafts.js';
   import { addMyReview, getAuthor, getMyReviews, setAuthor } from './lib/storage.js';
   import { uploadVersion } from './lib/upload.js';
   import VersionForm from './VersionForm.svelte';
@@ -10,13 +11,14 @@
   let consent = $state(false);
   let uploading = $state(false);
 
-  async function create({ event, mapFile, note, onProgress }) {
+  async function create({ event, file, mapFile, note, onProgress }) {
     setAuthor(author.trim());
     const link = await createReview();
     const review = await openReview(link);
     try {
-      await uploadVersion({ review, event, mapFile, note, author: author.trim(), onProgress });
+      const blob = await uploadVersion({ review, event, mapFile, note, author: author.trim(), onProgress });
       await review.addEntry({ type: 'link', token: link.controllerToken });
+      await keepFile(link.id, file, blob);
     } catch (error) {
       await review.deleteReview().catch(() => {});
       throw error;

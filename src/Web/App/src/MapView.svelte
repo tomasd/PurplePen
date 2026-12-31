@@ -2,10 +2,15 @@
   // Shows the map with one course. Positions are in millimeters on the map; "view" says which of them is in the middle.
   import { untrack } from 'svelte';
   import Drawing from './Drawing.svelte';
-  import { controlLabel } from './lib/courses.js';
+  import { controlLabel, moveControl } from './lib/courses.js';
   import { chooseLevel, tilesInArea } from './lib/tiles.js';
 
-  let { map, course, drawings = {}, changes, pins, selected, loadTile, onselect, onpin } = $props();
+  // "editing" is there while courses are being changed: { tool, others, handles, onmove, onplace }.
+  //   tool: what clicks on the map give, { points: 1, 2 or more } or null when they select. Of more points, a double click ends it.
+  //   others: controls that aren't on the course, and can be added to it. handles: points of the selected thing, { x, y }.
+  //   onmove(what, dx, dy) is called after something was dragged, with "what" being { control }, { number }, { special } or { handle }.
+  //   onplace(points, control) is called after the tool got its points, or after a click on one of the other controls.
+  let { map, course: saved, drawings = {}, changes, pins, selected, loadTile, onselect, onpin, editing = null } = $props();
 
   const MAX_SCALE = 40;
   let width = $state(0);
@@ -74,6 +79,45 @@
     view = { x: mapX - (x - width / 2) / scale, y: mapY + (y - height / 2) / scale, scale };
   }
 
+  // What is being dragged, and how far in millimeters. It stays until the change is made, so that nothing jumps back.
+  let drag = $state.raw(null);
+  const course = $derived(drag?.what.control ? moveControl(saved, drag.what.control, drag.dx, drag.dy) : saved);
+  const moved = (kind, id) => drag?.what[kind] === id ? drag : { dx: 0, dy: 0 };
+  let placed = $state.raw([]); // points that the tool already has
+  let cursor = $state.raw(null); // where the mouse is
+  const tool = $derived(editing?.tool);
+  $effect(() => {
+    tool;
+    placed = [];
+  });
+
+  async function drop() {
+    const { what, dx, dy } = drag;
+    drag = { ...drag, dropped: true };
+    await editing?.onmove(what, dx, dy);
+    drag = null;
+  }
+
+  const toMap = ({ x, y }) => ({ x: view.x + (x - width / 2) / view.scale, y: view.y - (y - height / 2) / view.scale });
+
+  function place(event) {
+    const point = toMap(position(event));
+    if (event.detail > 1) return tool.points > 2 ? finishPlacing() : undefined;
+    placed = [...placed, point];
+    if (placed.length === tool.points) finishPlacing();
+  }
+  // Ends a line or an area with the points that it has.
+  export function finishPlacing() {
+    const points = placed;
+    placed = [];
+    if (points.length >= (tool.least ?? tool.points)) editing.onplace(points);
+  }
+  function keydown(event) {
+    if (!tool || event.target.closest?.('input, textarea, select, wa-input, wa-textarea')) return;
+    if (event.key === 'Enter' && placed.length) finishPlacing();
+    else if (event.key === 'Backspace' && placed.length) placed = placed.slice(0, -1);
+  }
+
   let element;
   const pointers = new Map();
   let dragged = false;
@@ -83,16 +127,26 @@
   };
   function down(event) {
     if (pointers.size === 0) dragged = false;
+    const draggable = editing && !tool && !drag && pointers.size === 0 && event.button === 0 && event.target.closest('[data-drag]');
+    if (draggable) drag = { what: JSON.parse(draggable.dataset.drag), dx: 0, dy: 0, from: toMap(position(event)) };
+    else if (pointers.size && drag && !drag.dropped) drag = null; // two fingers zoom
     pointers.set(event.pointerId, position(event));
   }
   function move(event) {
+    const now = position(event);
+    if (tool && view) cursor = toMap(now);
     const before = pointers.get(event.pointerId);
     if (!before) return;
-    const now = position(event);
     if (!dragged && pointers.size === 1 && Math.hypot(now.x - before.x, now.y - before.y) < 5) return;
     if (!dragged) {
       dragged = true;
       element.setPointerCapture(event.pointerId);
+    }
+    if (drag && !drag.dropped) {
+      const to = toMap(now);
+      drag = { ...drag, dx: to.x - drag.from.x, dy: to.y - drag.from.y };
+      pointers.set(event.pointerId, now);
+      return;
     }
     const other = [...pointers].find(([id]) => id !== event.pointerId)?.[1];
     if (other) {
@@ -103,8 +157,13 @@
     }
     pointers.set(event.pointerId, now);
   }
-  const up = event => pointers.delete(event.pointerId);
+  function up(event) {
+    if (!pointers.delete(event.pointerId) || !drag || drag.dropped) return;
+    if (dragged && event.type === 'pointerup') drop();
+    else drag = null;
+  }
   const choose = action => event => {
+    if (tool) return;
     event.stopPropagation();
     if (!dragged) action();
   };
@@ -131,18 +190,23 @@
   }).join(' ');
   const line = $derived(view ? Math.max(course.lineWidth * view.scale, 1.5) : 1);
   const isSelected = anchor => !!selected && anchor.kind === selected.kind && anchor.control === selected.control
-    && anchor.from === selected.from && anchor.to === selected.to;
-  const controlAnchor = control => ({ kind: 'control', control: control.id });
+    && anchor.from === selected.from && anchor.to === selected.to && anchor.special === selected.special;
+  const controlAnchor = control => ({ kind: 'control', control: control.id, courseControl: control.courseControl });
   const legAnchor = leg => ({ kind: 'leg', from: leg.from, to: leg.to });
+  // Only when courses are being changed.
+  const dragging = what => editing && !tool ? JSON.stringify(what) : null;
+  const shift = ({ dx, dy }) => dx || dy ? `translate(${dx * view.scale} ${-dy * view.scale})` : null;
+  const handles = $derived(editing?.handles ?? []);
   // Drawings are in millimeters.
   const toScreen = $derived(view && `translate(${width / 2 - view.x * view.scale} ${height / 2 + view.y * view.scale}) scale(${view.scale})`);
   // A control that is visited twice is drawn once.
   const controls = $derived([...new Map(course.controls.map(control => [control.id, control])).values()]);
 </script>
 
+<svelte:window onkeydown={keydown} />
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
-<div class="map" bind:this={element} bind:clientWidth={width} bind:clientHeight={height} {@attach wheel} role="group" aria-label="Mapa s traťou {course.name}"
-  onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onclick={() => { if (!dragged) onselect(null); }}>
+<div class="map" data-tool={!!tool} bind:this={element} bind:clientWidth={width} bind:clientHeight={height} {@attach wheel} role="group" aria-label="Mapa s traťou {course.name}"
+  onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onclick={event => { if (dragged) return; if (tool) place(event); else onselect(null); }}>
   {#if view}
     {#each tiles as tile (tile.name)}
       {#if urls.get(tile.name)}
@@ -152,7 +216,17 @@
     {/each}
     <svg {width} {height}>
       <g class="drawings" transform={toScreen}>
-        {#each course.objects ?? [] as key, index (index)}<Drawing shapes={drawings[key]} id="object-{index}" />{/each}
+        {#each course.objects ?? [] as key, index (index)}
+          {#if !course.objectIds}<Drawing shapes={drawings[key]} id="object-{index}" />
+          {:else}
+            {const anchor = $derived({ kind: 'special', special: course.objectIds[index] })}
+            {const { dx, dy } = $derived(moved('special', anchor.special))}
+            <g class="object" role="button" tabindex="0" aria-label="Značka" data-selected={isSelected(anchor)} data-drag={isSelected(anchor) ? dragging({ special: anchor.special }) : null}
+              transform="translate({dx} {-dy})" onclick={choose(() => onselect(anchor))} onkeydown={byKey(() => onselect(anchor))}>
+              <Drawing shapes={drawings[key]} id="object-{index}" />
+            </g>
+          {/if}
+        {/each}
       </g>
 
       {#each changes?.moved ?? [] as { from, control } (control.id)}
@@ -185,11 +259,12 @@
       {#each controls as control (control.id)}
         {const radius = $derived(control.radius ?? 2.7)}
         {const anchor = $derived(controlAnchor(control))}
-        <g class="course" data-selected={isSelected(anchor)} role="button" tabindex="0" aria-label={controlLabel(control)}
+        <g class="course" data-selected={isSelected(anchor)} data-drag={dragging({ control: control.id })} role="button" tabindex="0" aria-label={controlLabel(control)}
           onclick={choose(() => onselect(anchor))} onkeydown={byKey(() => onselect(anchor))} stroke-width={line}>
           <circle class="area" cx={sx(control.x)} cy={sy(control.y)} r={Math.max(radius * view.scale, 14)} />
           {#if control.drawing}
-            <g class="drawings" transform={toScreen}><Drawing shapes={drawings[control.drawing]} id="control-{control.id}" /></g>
+            {const { dx, dy } = $derived(moved('control', control.id))}
+            <g class="drawings" transform="{toScreen} translate({dx} {-dy})"><Drawing shapes={drawings[control.drawing]} id="control-{control.id}" /></g>
           {:else if control.kind === 'Start'}
             <polygon points={triangle(control, radius)} />
           {:else}
@@ -201,8 +276,25 @@
 
       {#each course.numbers as number, index (index)}
         <text class="number" x={sx(number.x)} y={sy(number.y)} text-anchor="middle" dominant-baseline="central"
+          data-drag={dragging({ number: index })} transform={shift(moved('number', index))}
           font-size={Math.max(course.numberHeight * view.scale, 12)}>{number.text}</text>
       {/each}
+
+      {#each editing?.others ?? [] as control (control.id)}
+        <g class="course" data-other="true" role="button" tabindex="0" aria-label="Pridať {controlLabel(control)}" stroke-width={line}
+          onclick={event => { event.stopPropagation(); if (!dragged) editing.onplace([control], control); }} onkeydown={byKey(() => editing.onplace([control], control))}>
+          <circle class="area" cx={sx(control.x)} cy={sy(control.y)} r="14" />
+          <circle cx={sx(control.x)} cy={sy(control.y)} r={(control.radius ?? 2.7) * view.scale} />
+          <text x={sx(control.x)} y={sy(control.y)} text-anchor="middle" dominant-baseline="central">{control.code}</text>
+        </g>
+      {/each}
+      {#each handles as handle, index (index)}
+        <circle class="handle" cx={sx(handle.x)} cy={sy(handle.y)} r="6" data-drag={dragging({ handle: index })} transform={shift(moved('handle', index))} />
+      {/each}
+      {#if tool && placed.length}
+        <polyline class="sketch" points={[...placed, ...(cursor ? [cursor] : [])].map(({ x, y }) => point(x, y)).join(' ')} />
+        {#each placed as { x, y }, index (index)}<circle class="handle" cx={sx(x)} cy={sy(y)} r="4" />{/each}
+      {/if}
     </svg>
     {#each pins as pin (pin.id)}
       <button class="pin" data-state={pin.state} data-active={pin.active} style="left:{sx(pin.x) + pin.offset}px;top:{sy(pin.y)}px"

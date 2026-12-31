@@ -46,6 +46,24 @@ export function compareCourses(before, after, mapScale) {
   };
 }
 
+// Shows a course as if one of its controls was moved by a distance, before Purple Pen has drawn it.
+export function moveControl(course, id, dx, dy) {
+  const shift = item => ({ ...item, x: item.x + dx, y: item.y + dy });
+  const shiftPoint = (line, index) => ({ ...line, points: line.points.with(index, line.points[index] + dx).with(index + 1, line.points[index + 1] + dy) });
+  const shiftLeg = leg => {
+    const lines = [...leg.lines];
+    if (leg.from === id) lines[0] = shiftPoint(lines[0], 0);
+    if (leg.to === id) lines[lines.length - 1] = shiftPoint(lines.at(-1), lines.at(-1).points.length - 2);
+    return { ...leg, lines };
+  };
+  return {
+    ...course,
+    controls: course.controls.map(control => control.id === id ? shift(control) : control),
+    numbers: course.numbers.map(number => number.control === id ? shift(number) : number),
+    legs: course.legs.map(leg => leg.from === id || leg.to === id ? shiftLeg(leg) : leg),
+  };
+}
+
 // Finds where a comment belongs on the current version. "missing" means that its control or leg is gone.
 export function locate(anchor, course) {
   if (!course) return { missing: true };

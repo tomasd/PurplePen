@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { anchorLabel, compareCourses, fingerprint, locate, sharedWith } from '../src/lib/courses.js';
+import { anchorLabel, compareCourses, fingerprint, locate, moveControl, sharedWith } from '../src/lib/courses.js';
 import { decryptJson, encryptJson, importKey, newKey } from '../src/lib/crypto.js';
 import { parseLink } from '../src/lib/api.js';
 import { approvalState, buildReview } from '../src/lib/review.js';
 import { courseFacts, estimate, missesTarget, neededPace, parsePace, parseTarget, plannedLength } from '../src/lib/plan.js';
+import { BEND, getHandles, makeChange, makeMove, REMOVE_BEND, TOOLS } from '../src/lib/tools.js';
 import { chooseLevel, planBlocks, planLevels, TILE, tileName, tilesInArea } from '../src/lib/tiles.js';
 
 const control = (id, x, y) => ({ id, kind: 'Normal', code: String(30 + id), number: id, x, y, text: '' });
@@ -116,6 +117,49 @@ describe('other objects of a course', () => {
   test('an approval from before drawings were added is still valid', () => {
     const plain = { ...course, kind: 'Normal', controls: [{ id: 1, kind: 'Normal', code: '31', x: 1, y: 2, text: '' }], legs: [{ lines: [{ flagged: false, points: [0, 0, 1, 1] }] }] };
     expect(fingerprint(plain)).toBe('["x","Normal",null,[[1,"Normal","31",1,2,"",null,null,null]],[[[false,[0,0,1,1]]]]]');
+  });
+});
+
+describe('changes of courses', () => {
+  const control = TOOLS.find(tool => tool.kind === 'Normal');
+  const leg = { from: 1, to: 2, fromCourseControl: 11, toCourseControl: 12, bends: [5, 5] };
+  const area = { id: 7, kind: 'OOB', points: [0, 0, 10, 0, 10, 10, 0, 10] };
+  const course = {
+    id: 3,
+    controls: [{ id: 1, x: 0, y: 0 }, { id: 2, x: 10, y: 0 }],
+    numbers: [{ control: 2, courseControl: 12, x: 12, y: 2 }],
+    legs: [{ from: 1, to: 2, lines: [{ points: [1, 0, 9, 0] }] }],
+  };
+
+  test('a new control goes into the selected leg, or after the selected control', () => {
+    expect(makeChange(control, [{ x: 4, y: 1 }], { course: 3, leg })).toEqual({ op: 'addControl', kind: 'Normal', course: 3, x: 4, y: 1, after: 11, before: 12 });
+    expect(makeChange(control, [{ x: 4, y: 1 }], { course: 3, courseControl: 12 }, { id: 9 })).toEqual({ op: 'addControl', kind: 'Normal', course: 3, control: 9, after: 12 });
+  });
+
+  test('a point is added to the closest side of an area', () => {
+    expect(makeChange(BEND, [{ x: -1, y: 5 }], { special: area }).points).toEqual([0, 0, 10, 0, 10, 10, 0, 10, -1, 5]);
+    expect(makeChange(BEND, [{ x: 11, y: 5 }], { special: area }).points).toEqual([0, 0, 10, 0, 11, 5, 10, 10, 0, 10]);
+  });
+
+  test('an area keeps three corners', () => {
+    expect(makeChange(REMOVE_BEND, [{ x: 9, y: 9 }], { special: area }).points).toEqual([0, 0, 10, 0, 0, 10]);
+    expect(makeChange(REMOVE_BEND, [{ x: 0, y: 0 }], { special: { ...area, points: [0, 0, 10, 0, 10, 10] } })).toBe(null);
+  });
+
+  test('dragging moves a control, a number, a bend and a corner', () => {
+    expect(makeMove({ control: 2 }, 1, 2, { course })).toEqual({ op: 'moveControl', control: 2, x: 11, y: 2 });
+    expect(makeMove({ number: 0 }, 1, 2, { course })).toEqual({ op: 'moveNumber', control: 2, courseControl: 12, course: 3, x: 13, y: 4 });
+    expect(makeMove({ handle: 0 }, 1, 2, { course, leg })).toEqual({ op: 'moveBend', from: 1, to: 2, index: 0, x: 6, y: 7 });
+    expect(makeMove({ handle: 1 }, 1, 2, { course, special: area }).points).toEqual([0, 0, 11, 2, 10, 10, 0, 10]);
+    expect(getHandles(null, area)).toHaveLength(4);
+  });
+
+  test('legs and the number follow a control that is being dragged', () => {
+    const moved = moveControl(course, 2, 1, 2);
+    expect(moved.controls[1]).toEqual({ id: 2, x: 11, y: 2 });
+    expect(moved.numbers[0]).toMatchObject({ x: 13, y: 4 });
+    expect(moved.legs[0].lines[0].points).toEqual([1, 0, 10, 2]);
+    expect(course.legs[0].lines[0].points).toEqual([1, 0, 9, 0]);
   });
 });
 

@@ -17,6 +17,7 @@ namespace PurplePen.Web
     public static partial class Program
     {
         private static MapDisplay? mapDisplay;
+        private static EventEditor? editor;
 
         /// <summary>
         /// Does nothing. The web application calls the exported functions.
@@ -65,6 +66,67 @@ namespace PurplePen.Web
             eventDB.Load(Path.Combine(AppContext.BaseDirectory, path));
             return new EventWriter(eventDB).Write();
         }
+
+        /// <summary>
+        /// Opens a Purple Pen file to change it. Only one can be open.
+        /// </summary>
+        /// <param name="path">Path of a file written by WriteFile.</param>
+        /// <returns>The event as JSON for the editor, see EventWriter.</returns>
+        [JSExport]
+        public static string OpenEditor(string path)
+        {
+            editor = new EventEditor(Path.Combine(AppContext.BaseDirectory, path));
+            return editor.Write();
+        }
+
+        /// <summary>
+        /// Changes the open event.
+        /// </summary>
+        /// <param name="change">What to change, see EventEditor, or "undo" or "redo".</param>
+        /// <returns>The event as JSON for the editor.</returns>
+        [JSExport]
+        public static string Edit(string change)
+        {
+            EventEditor open = editor ?? throw new InvalidOperationException("No event is open.");
+            if (change == "undo")
+                open.Undo();
+            else if (change == "redo")
+                open.Redo();
+            else
+                open.Edit(change);
+            try {
+                return open.Write();
+            }
+            catch {
+                // The page didn't get it, so it can't stay.
+                if (change == "undo")
+                    open.Redo();
+                else
+                    open.Undo();
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Gets the symbols for descriptions of controls in the open event, see EventWriter.
+        /// </summary>
+        /// <returns>JSON text.</returns>
+        [JSExport]
+        public static string GetSymbols() => (editor ?? throw new InvalidOperationException("No event is open.")).WriteAllSymbols();
+
+        /// <summary>
+        /// Gets the open event for a new version.
+        /// </summary>
+        /// <returns>The event as JSON, the same as from ReadEvent.</returns>
+        [JSExport]
+        public static string WriteVersion() => (editor ?? throw new InvalidOperationException("No event is open.")).WriteVersion();
+
+        /// <summary>
+        /// Gets the open event as .ppen.
+        /// </summary>
+        /// <returns>Contents of the file.</returns>
+        [JSExport]
+        public static byte[] SaveEditor() => (editor ?? throw new InvalidOperationException("No event is open.")).Save();
 
         /// <summary>
         /// Loads the map that RenderMap draws.

@@ -3,13 +3,18 @@
   import CommentThread from './CommentThread.svelte';
   import PlanTable from './PlanTable.svelte';
   import ControlDescription from './ControlDescription.svelte';
+  import EditPanel from './EditPanel.svelte';
+  import EditToolbar from './EditToolbar.svelte';
   import MapView from './MapView.svelte';
   import VersionForm from './VersionForm.svelte';
   import { makeLink, openReview } from './lib/api.js';
   import { anchorLabel, compareCourses, controlLabel, fingerprint, locate, sharedWith } from './lib/courses.js';
+  import { getDraft, keepFile, removeDraft } from './lib/drafts.js';
+  import { Editor } from './lib/editor.svelte.js';
   import { formatKm, formatMeters } from './lib/format.js';
   import { approvalState, buildReview, waitsFor } from './lib/review.js';
   import { getAuthor, removeMyReview, setAuthor } from './lib/storage.js';
+  import { getHandles, makeChange, makeMove, SPECIAL_NAMES } from './lib/tools.js';
   import { uploadVersion } from './lib/upload.js';
 
   let { link } = $props();
@@ -35,13 +40,23 @@
   let busy = $state(false);
   let mapView = $state();
 
+  // While courses are being changed, everything below shows them instead of the last version.
+  let editor = $state.raw(null);
+  let tool = $state.raw(null);
+  let openingEditor = $state(false);
+  let askingFile = $state(false); // for the .ppen file, when this browser doesn't have it
+  let sending = $state(false);
+  let releaseLock;
+  let editedVersion; // number of the version that is being changed
+
   const isSetter = $derived(role === 'setter');
   const log = $derived(buildReview(entries));
-  const current = $derived(contents.at(-1));
-  const previous = $derived(contents.at(-2));
+  const withHash = (content, map) => ({ ...content, map, courses: content.courses.map(item => ({ ...item, mapHash: map.hash })) });
+  const current = $derived(editor ? withHash(editor.event, contents.at(-1).map) : contents.at(-1));
+  const previous = $derived(contents.at(editor ? -1 : -2));
   const courses = $derived(current?.courses ?? []);
   const course = $derived(courses.find(item => item.id === courseId) ?? courses[0]);
-  const changesOf = item => previous ? compareCourses(previous.courses.find(old => old.id === item.id), item, current.mapScale) : null;
+  const changesOf = item => previous && item.kind !== 'All' ? compareCourses(previous.courses.find(old => old.id === item.id), item, current.mapScale) : null;
   const changes = $derived(course && changesOf(course));
   const removedCourses = $derived(previous ? previous.courses.filter(old => !courses.some(item => item.id === old.id)) : []);
   const courseComments = $derived(log.comments.filter(comment => comment.anchor.course === course?.id));
@@ -69,13 +84,35 @@
       const leg = course.legs.find(item => item.from === anchor.from && item.to === anchor.to);
       return leg && { title: anchorLabel(anchor, course), detail: `Vzdušnou čiarou ${formatMeters(leg.length)}`, shared: sharedWith(anchor, course, courses) };
     }
+    if (anchor.kind === 'special') {
+      const special = current.specials?.find(item => item.id === anchor.special);
+      return special && { title: SPECIAL_NAMES[special.kind] ?? 'Značka', special, shared: [] };
+    }
     return { title: `Celá trať ${course.name}`, detail: '', shared: [] };
+  });
+  const selectedLeg = $derived(editor && anchor?.kind === 'leg' ? course?.legs.find(item => item.from === anchor.from && item.to === anchor.to) : undefined);
+  const selectedControl = $derived(editor && anchor?.kind === 'control'
+    ? course?.controls.find(item => item.id === anchor.control && item.courseControl === anchor.courseControl) ?? selection?.control : undefined);
+  // A course that is only in the draft has no comments and no plan, because the controller would see them.
+  const isSent = id => contents.at(-1).courses.some(item => item.id === id);
+  const editing = $derived(editor && {
+    tool,
+    others: tool?.kind && course.id ? courses[0].controls.filter(item => item.kind === tool.kind && !course.controls.some(control => control.id === item.id)) : [],
+    handles: getHandles(selectedLeg, selection?.special),
+    onmove: (what, dx, dy) => {
+      const change = makeMove(what, dx, dy, { course, leg: selectedLeg, special: selection?.special });
+      const control = course.controls.find(item => item.id === what.control);
+      if (control) select({ kind: 'control', control: control.id, courseControl: control.courseControl });
+      return edit(change);
+    },
+    onplace: place,
   });
 
   const openCount = item => log.comments.filter(comment => comment.anchor.course === item.id && comment.state !== 'closed').length;
 
   // What has to be done about a course, in one word.
   function status(item) {
+    if (item.kind === 'All') return { text: '' };
     const approval = approvalState(log.approvals, item);
     if (approval === 'approved') return { text: 'schválená', tone: 'done' };
     if (approval === 'outdated') return { text: 'zmenená po schválení', tone: 'waiting' };
@@ -95,7 +132,7 @@
       const { versions } = buildReview(all);
       const added = await Promise.all(versions.slice(contents.length).map(async version => {
         const content = JSON.parse(new TextDecoder().decode(await review.getBlob(version.blob)));
-        return { ...content, courses: content.courses.map(item => ({ ...item, mapHash: content.map.hash })) };
+        return withHash(content, content.map);
       }));
       role = result.role;
       if (result.entries.length > 0) entries = all;
@@ -184,6 +221,7 @@
     courseId = id;
     anchor = null;
     activeComment = null;
+    if (tool?.op || tool?.onCourse) tool = null;
   }
 
   // A component can have the focus only after it has been drawn for the first time.
@@ -218,23 +256,185 @@
   }
 
   async function removeReview() {
-    if (!confirm('Zmazať trate, mapu aj všetky pripomienky zo servera? Nedá sa to vrátiť.')) return;
+    if (!confirm('Zmazať trate, mapu aj všetky pripomienky zo servera a\u00a0úpravy z\u00a0tohto prehliadača? Nedá sa to vrátiť.')) return;
     try {
       await review.deleteReview();
       removeMyReview(link.id);
+      await removeDraft(link.id).catch(() => {});
       location.hash = '';
     } catch (error) {
       actionError = error.message;
     }
   }
 
-  async function addVersion({ event, mapFile, note, onProgress }) {
-    await uploadVersion({ review, event, mapFile, previous: current, note, author: author.trim(), onProgress });
+  async function addVersion({ event, file, mapFile, note, onProgress }) {
+    const draft = await getDraft(link.id).catch(() => null);
+    if (draft?.changed && !confirm('Máš tu neodoslané úpravy tratí a\u00a0tento súbor ich nahradí. Pokračovať?')) return;
+    if (!await lockDraft()) throw new Error('Trate práve upravuješ na inej karte.');
+    try {
+      const blob = await uploadVersion({ review, event, mapFile, previous: current, note, author: author.trim(), onProgress });
+      await keepFile(link.id, file, blob);
+    } finally {
+      unlockDraft();
+    }
     await reload();
     addingVersion = false;
   }
+
+  // Only one tab changes the courses, because the tabs would overwrite the draft of each other. Resolves to false when another one does.
+  const lockDraft = () => new Promise(resolve => {
+    if (!navigator.locks) return resolve(true);
+    navigator.locks.request(`draft ${link.id}`, { ifAvailable: true }, lock => {
+      resolve(!!lock);
+      return lock && new Promise(release => { releaseLock = release; });
+    });
+  });
+
+  function unlockDraft() {
+    releaseLock?.();
+    releaseLock = undefined;
+  }
+
+  // Opens the draft from this browser. One without changes is used only for the version that it belongs to.
+  async function startEditing() {
+    actionError = '';
+    openingEditor = true;
+    try {
+      const draft = await getDraft(link.id);
+      const { blob } = log.versions.at(-1);
+      if (!draft || (!draft.changed && draft.base !== blob)) askingFile = true;
+      else if (!draft.changed || draft.base === blob || confirm('Medzitým pribudla novšia verzia. Pokračovať v\u00a0tvojich neodoslaných úpravách? Ak nie, vyberieš iný súbor .ppen a\u00a0prvá zmena v\u00a0ňom ich nahradí.')) await openDraft(draft);
+      else askingFile = true;
+    } catch (error) {
+      actionError = `Úpravy sa nepodarilo otvoriť. ${error.message}`;
+    }
+    openingEditor = false;
+  }
+
+  function checkMap({ mapFile, mapScale }) {
+    if (mapFile.toLowerCase() !== contents.at(-1).mapFile.toLowerCase() || mapScale !== contents.at(-1).mapScale)
+      throw new Error('Súbor .ppen je na inej mape. Nahraj ho ako novú verziu aj s\u00a0mapou.');
+  }
+
+  async function openDraft(draft) {
+    if (!await lockDraft()) {
+      actionError = 'Trate už upravuješ na inej karte.';
+      return;
+    }
+    try {
+      const opened = await Editor.open(link.id, draft);
+      checkMap(opened.event);
+      editedVersion = contents.length;
+      anchor = null;
+      activeComment = null;
+      view = 'map';
+      editor = opened;
+    } catch (error) {
+      stopEditing();
+      throw error;
+    }
+  }
+
+  async function chooseDraft(file) {
+    if (!file) return;
+    askingFile = false;
+    openingEditor = true;
+    actionError = '';
+    try {
+      await openDraft({ name: file.name, data: new Uint8Array(await file.arrayBuffer()), base: log.versions.at(-1).blob, changed: false });
+    } catch (error) {
+      actionError = `Úpravy sa nepodarilo otvoriť. ${error.message}`;
+    }
+    openingEditor = false;
+  }
+
+  function stopEditing() {
+    editor = null;
+    tool = null;
+    anchor = null;
+    unlockDraft();
+    if (!contents.at(-1).courses.some(item => item.id === courseId)) courseId = null;
+  }
+
+  async function leaveEditing() {
+    if (await editor.finishSaving() || confirm('Posledné úpravy sa do prehliadača neuložili a\u00a0stratia sa. Naozaj skončiť?')) stopEditing();
+  }
+
+  // Makes a change and selects what it has added. Returns null if it wasn't possible.
+  async function edit(change) {
+    if (!change || sending) return null;
+    const added = await editor.edit(change);
+    if (added?.course) chooseCourse(added.course);
+    if (added?.special) anchor = { kind: 'special', special: added.special };
+    else if (added?.control) anchor = { kind: 'control', control: added.control, courseControl: added.courseControl };
+    return added;
+  }
+
+  async function place(points, existing) {
+    const { special } = selection ?? {};
+    if (tool.op && !selectedControl && !selectedLeg && !special) return tool = null; // undo has removed what it was for
+    const change = makeChange(tool, points, { course: course.id, control: selectedControl, courseControl: anchor?.courseControl, leg: selectedLeg, special }, existing);
+    // More controls are usually added one after another.
+    if (tool.kind !== 'Normal') tool = null;
+    await edit(change);
+  }
+
+  function addCourse(kind) {
+    const names = courses.map(item => item.name);
+    let number = courses.length;
+    while (names.includes(`Trať ${number}`)) number++;
+    return edit({ op: 'addCourse', kind, name: `Trať ${number}` });
+  }
+
+  function editByKey(event) {
+    if (!editor || view !== 'map' || event.target.closest?.('input:not([type=checkbox]), textarea, select, wa-input, wa-textarea')) return;
+    const key = event.key.toLowerCase();
+    if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
+      event.preventDefault();
+      edit(key === 'y' || event.shiftKey ? 'redo' : 'undo');
+    } else if (key.startsWith('arrow') && selectedControl && event.target.closest('.map')) {
+      event.preventDefault();
+      const step = event.shiftKey ? 2 : 0.2; // millimeters
+      const [x, y] = { arrowleft: [-step, 0], arrowright: [step, 0], arrowup: [0, step], arrowdown: [0, -step] }[key];
+      edit(makeMove({ control: selectedControl.id }, x, y, { course }));
+    } else if (key === 'escape') {
+      if (tool) tool = null;
+      else anchor = null;
+    } else if (key === 'delete' || (key === 'backspace' && !tool)) {
+      if (selection?.special) edit({ op: 'deleteSpecial', special: selection.special.id });
+      else if (selectedControl) edit(course.id ? { op: 'removeFromCourse', course: course.id, courseControl: selectedControl.courseControl } : { op: 'deleteControl', control: selectedControl.id });
+    }
+  }
+
+  async function downloadFile() {
+    const url = URL.createObjectURL(new Blob([await editor.getFile()], { type: 'application/xml' }));
+    Object.assign(document.createElement('a'), { href: url, download: editor.name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  // The map is the same, so only the courses are sent.
+  async function sendVersion() {
+    sending = true;
+    actionError = '';
+    try {
+      await reload();
+      checkMap(editor.event);
+      if (contents.length !== editedVersion && !confirm(`Medzitým pribudla verzia ${contents.length}. Tvoje úpravy z\u00a0nej nič neobsahujú. Poslať ich aj tak?`)) {
+        sending = false;
+        return;
+      }
+      const blob = await uploadVersion({ review, event: await editor.getVersion(), previous: contents.at(-1), note: '', author: author.trim(), onProgress: () => {} });
+      await editor.markSent(blob);
+      await reload();
+      stopEditing();
+    } catch (error) {
+      actionError = `Verzia sa neodoslala. ${error.message}`;
+    }
+    sending = false;
+  }
 </script>
 
+<svelte:window onkeydown={editByKey} onbeforeunload={event => { if (editor?.saving || editor?.saveError) event.preventDefault(); }} />
 <svelte:head><title>{current ? `${current.title}, review` : 'Review tratí'}</title></svelte:head>
 
 {#if !current}
@@ -245,7 +445,7 @@
   <div class="app">
     <header class="toolbar cluster">
       <b class="text-title">{current.title}</b>
-      <span class="text-quiet text-meta">{isSetter ? 'Staviteľ' : 'Rozhodca'}, verzia {contents.length}</span>
+      <span class="text-quiet text-meta">{isSetter ? 'Staviteľ' : 'Rozhodca'}, {editor ? `úpravy po verzii ${contents.length}` : `verzia ${contents.length}`}</span>
       <nav class="tabs" aria-label="Zobrazenie">
         <button aria-current={view === 'map' ? 'page' : null} onclick={() => view = 'map'}>Mapa</button>
         <button aria-current={view === 'plan' ? 'page' : null} onclick={() => view = 'plan'}>Plán</button>
@@ -253,17 +453,31 @@
       {#if loadError}<span class="error" data-tone="attention" role="alert">{loadError}</span>
       {:else}<span data-tone={mine ? 'attention' : 'done'}>{mine ? `Čaká na teba: ${mine}` : 'Nič na teba nečaká'}</span>{/if}
       <div class="cluster push-end"><span aria-hidden="true">Meno</span><wa-input class="author label-hidden" size="s" maxlength="60" label="Meno" value={author} oninput={e => author = e.currentTarget.value}></wa-input></div>
-      {#if isSetter}
+      {#if editor}
+        <span class="text-quiet text-meta save-status" role="status">{editor.saveError ? 'Neuložené' : editor.saving ? 'Ukladá sa' : 'Uložené v\u00a0tomto prehliadači'}</span>
+        <div class="tool-group">
+          <button aria-label="Späť" title="Späť (Ctrl+Z)" disabled={!editor.event.editing.undo || sending} onclick={() => edit('undo')}>↶</button>
+          <button aria-label="Znova" title="Znova (Ctrl+Shift+Z)" disabled={!editor.event.editing.redo || sending} onclick={() => edit('redo')}>↷</button>
+        </div>
+        <wa-button appearance="outlined" size="s" onclick={downloadFile}>Stiahnuť .ppen</wa-button>
+        <wa-button appearance="outlined" size="s" disabled={sending} onclick={leaveEditing}>Skončiť úpravy</wa-button>
+        <wa-button variant="brand" size="s" disabled={!editor.changed || !author.trim() || sending} onclick={sendVersion}>{sending ? 'Posiela sa' : `Poslať ako verziu ${contents.length + 1}`}</wa-button>
+      {:else if isSetter}
+        <wa-button appearance="outlined" size="s" disabled={openingEditor} onclick={startEditing}>{openingEditor ? 'Otvára sa Purple Pen' : 'Upraviť trate'}</wa-button>
         <wa-button appearance="outlined" size="s" onclick={() => addingVersion = true}>Nahrať novú verziu</wa-button>
         <wa-button variant="brand" size="s" disabled={!log.controllerToken} onclick={copyLink}>{copied ? 'Odkaz je skopírovaný' : 'Kopírovať odkaz pre rozhodcu'}</wa-button>
       {/if}
     </header>
+    {#each [editor?.error, editor?.saveError] as message, index (index)}
+      {#if message}<wa-callout class="error" variant="danger" size="s" role="alert">{message}</wa-callout>{/if}
+    {/each}
     {#if actionError}<wa-callout class="error" variant="danger" size="s" role="alert">{actionError}</wa-callout>{/if}
 
     <main class="fill-last" hidden={view !== 'plan'}>
-      {#if view === 'plan'}<PlanTable {courses} plan={log.plan} {isSetter} status={planStatus} {save} onshow={showOnMap} />{/if}
+      {#if view === 'plan'}<PlanTable courses={courses.filter(item => isSent(item.id))} plan={log.plan} {isSetter} status={planStatus} {save} onshow={showOnMap} />{/if}
     </main>
 
+    {#if editor && view === 'map'}<EditToolbar bind:tool hasCourse={!!course.id} onfinish={() => mapView.finishPlacing()} />{/if}
     <main class="workspace" hidden={view !== 'map'}>
       <aside class="rail">
         <h2 class="wide-only">Trate</h2>
@@ -271,12 +485,19 @@
           {#each courses as item (item.id)}
             {const { text: statusText, tone } = $derived(status(item))}
             <button aria-current={item.id === course.id} onclick={() => chooseCourse(item.id)}>
-              <b>{item.name}</b><span data-tone="attention">{openCount(item) || ''}</span>
-              <small class="text-quiet">{formatKm(item.length)}&nbsp;km{item.climb ? `, ${formatMeters(item.climb)}` : ''}</small>
+              <b>{item.kind === 'All' ? 'Všetky kontroly' : item.name}</b><span data-tone="attention">{openCount(item) || ''}</span>
+              {#if item.kind === 'All'}<small class="text-quiet">{item.controls.length}</small>
+              {:else}<small class="text-quiet">{formatKm(item.length)}&nbsp;km{item.climb ? `, ${formatMeters(item.climb)}` : ''}</small>{/if}
               <small data-tone={tone}>{statusText}</small>
             </button>
           {/each}
         </div>
+        {#if editor}
+          <section class="cluster">
+            <button class="text-button" onclick={() => addCourse('Normal')}>Pridať trať</button>
+            <button class="text-button" onclick={() => addCourse('Score')}>Pridať scorelauf</button>
+          </section>
+        {/if}
         {#if removedCourses.length}<section class="wide-only text-quiet">Zrušené trate: {removedCourses.map(item => item.name).join(', ')}</section>{/if}
 
         <h2 class="wide-only">Verzie</h2>
@@ -295,11 +516,15 @@
       </aside>
 
       {#key current.map.id}
-        <MapView bind:this={mapView} map={current.map} {course} drawings={current.drawings} changes={showChanges ? changes : null} {pins} selected={anchor} {loadTile} onselect={select} onpin={id => showComment(id, false)} />
+        <MapView bind:this={mapView} map={current.map} {course} drawings={current.drawings} changes={showChanges ? changes : null} {pins} selected={anchor} {editing} {loadTile} onselect={select} onpin={id => showComment(id, false)} />
       {/key}
 
       <aside class="rail">
-        {#if selection}
+        {#if editor && (!selection || anchor.kind !== 'course')}
+          <h2>{selection?.title ?? (course.id ? course.name : 'Všetky kontroly')}</h2>
+          <EditPanel event={current} {course} {courses} allSymbols={editor.allSymbols} control={selectedControl} leg={selectedLeg} special={selection?.special}
+            shared={selection?.shared.filter(name => name) ?? []} bind:tool {edit} onselect={select} />
+        {:else if selection}
           <h2>{selection.title}</h2>
           <section class="stack">
             {#if selection.control?.symbols}<ControlDescription control={selection.control} symbols={current.symbols} />{/if}
@@ -315,7 +540,7 @@
         {/if}
 
         {#if changes}
-          <h2>Zmeny od verzie {contents.length - 1}</h2>
+          <h2>Zmeny od verzie {editor ? contents.length : contents.length - 1}</h2>
           <section class="changes stack">
             {#if changes.newMap}<p>Zmenila sa mapa.</p>{/if}
             {#if changes.isNew}<p>Nová trať.</p>{/if}
@@ -329,17 +554,19 @@
           </section>
         {/if}
 
-        <h2>Pripomienky na {course.name} ({courseComments.length})</h2>
-        {#if !visibleComments.length}<section class="text-quiet">{courseComments.length ? 'Všetky sú uzavreté.' : 'Klikni na kontrolu alebo úsek na mape a\u00a0napíš, čo treba zmeniť.'}</section>{/if}
-        {#each visibleComments as comment (comment.id)}
-          <CommentThread {comment} {course} {role} {busy} hasAuthor={!!author.trim()} active={comment.id === activeComment} {save} onshow={() => showComment(comment.id, true)} />
-        {/each}
-        <section class="cluster">
-          <button class="text-button" onclick={() => select({ kind: 'course' })}>Pripomienka k&nbsp;celej trati</button>
-          {#if courseComments.some(comment => comment.state === 'closed')}
-            <wa-checkbox size="s" checked={showClosed} onchange={e => showClosed = e.currentTarget.checked}>Ukázať uzavreté</wa-checkbox>
-          {/if}
-        </section>
+        {#if isSent(course.id)}
+          <h2>Pripomienky na {course.name} ({courseComments.length})</h2>
+          {#if !visibleComments.length}<section class="text-quiet">{courseComments.length ? 'Všetky sú uzavreté.' : 'Klikni na kontrolu alebo úsek na mape a\u00a0napíš, čo treba zmeniť.'}</section>{/if}
+          {#each visibleComments as comment (comment.id)}
+            <CommentThread {comment} {course} {role} {busy} hasAuthor={!!author.trim()} active={comment.id === activeComment} {save} onshow={() => showComment(comment.id, true)} />
+          {/each}
+          <section class="cluster">
+            <button class="text-button" onclick={() => select({ kind: 'course' })}>Pripomienka k&nbsp;celej trati</button>
+            {#if courseComments.some(comment => comment.state === 'closed')}
+              <wa-checkbox size="s" checked={showClosed} onchange={e => showClosed = e.currentTarget.checked}>Ukázať uzavreté</wa-checkbox>
+            {/if}
+          </section>
+        {/if}
 
         {#if orphans.length}
           <h2>Na zrušených tratiach</h2>
@@ -363,6 +590,18 @@
       </aside>
     </main>
   </div>
+
+  <wa-dialog label="Upraviť trate" open={askingFile} onwa-hide={() => askingFile = false}>
+    {#if askingFile}
+      <div class="stack" style="--gap: var(--wa-space-m)">
+        <p class="text-quiet">Tento prehliadač nemá súbor .ppen poslednej verzie. Vyber ho a&nbsp;úpravy sa odvtedy budú ukladať sem. Nikam sa neposiela.</p>
+        <label class="file-field">
+          <span class="text-strong">Súbor Purple Pen (.ppen)</span>
+          <input type="file" accept=".ppen" onchange={event => chooseDraft(event.currentTarget.files[0])}>
+        </label>
+      </div>
+    {/if}
+  </wa-dialog>
 
   <wa-dialog label="Nová verzia tratí" open={addingVersion}
     onwa-hide={event => { if (uploading) event.preventDefault(); else addingVersion = false; }}>

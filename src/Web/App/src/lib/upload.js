@@ -53,26 +53,29 @@ async function uploadMap(review, event, mapFile, data, onProgress) {
 
 let uploading = false;
 
-// Uploads one version at a time, because Purple Pen in the worker has only one map loaded.
+// Uploads one version at a time, because Purple Pen in the worker has only one map loaded. Returns the name of its blob.
 export async function uploadVersion(options) {
   if (uploading) throw new Error('Ešte sa nahráva predchádzajúca verzia.');
   uploading = true;
   try {
-    await upload(options);
+    return await upload(options);
   } finally {
     uploading = false;
   }
 }
 
-// "previous" is the content of the previous version, if there is one. Its map is used again when the file is the same.
+// "previous" is the content of the previous version, if there is one. Its map is used again when the file is the same, or when there is no file.
 async function upload({ review, event, mapFile, previous, note, author, onProgress }) {
-  const data = new Uint8Array(await mapFile.arrayBuffer());
-  const mapHash = `${await digest(data)} ${event.mapType} ${event.mapDpi}`;
-  const map = previous?.map.hash === mapHash ? previous.map
-    : { hash: mapHash, ...await uploadMap(review, event, mapFile, data, onProgress) };
+  let map = previous?.map;
+  if (mapFile) {
+    const data = new Uint8Array(await mapFile.arrayBuffer());
+    const hash = `${await digest(data)} ${event.mapType} ${event.mapDpi}`;
+    if (map?.hash !== hash) map = { hash, ...await uploadMap(review, event, mapFile, data, onProgress) };
+  }
 
   onProgress('Ukladám trate', 1);
   const blob = randomName();
   await review.putBlob(blob, new TextEncoder().encode(JSON.stringify({ ...event, map })));
   await review.addEntry({ type: 'version', blob, note, author });
+  return blob;
 }

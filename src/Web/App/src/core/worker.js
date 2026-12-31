@@ -43,6 +43,13 @@ const functions = {
     core.WriteFile(`event/${name}`, data);
     return JSON.parse(core.ReadEvent(`event/${name}`));
   },
+  openEditor: (core, name, data) => {
+    core.WriteFile(`event/${name}`, data);
+    return { event: JSON.parse(core.OpenEditor(`event/${name}`)), allSymbols: JSON.parse(core.GetSymbols()) };
+  },
+  edit: (core, change) => JSON.parse(core.Edit(change)),
+  writeVersion: core => JSON.parse(core.WriteVersion()),
+  saveEditor: core => core.SaveEditor(),
   loadMap: (core, name, data, type, dpi) => {
     core.WriteFile(`event/${name}`, data);
     const [left, bottom, right, top] = core.LoadMap(`event/${name}`, type, dpi);
