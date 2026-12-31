@@ -60,7 +60,7 @@
           <p class="text-quiet">Najprv vyplň meno a&nbsp;potvrď súhlas, potom vyberieš súbory.</p>
         {/if}
       {:else}
-        <p>Nové review môže založiť len prihlásený staviteľ. Na e-mail ti príde kód.</p>
+        <p>Nové review môže založiť len prihlásený staviteľ. Prihlásiš sa cez Google alebo kódom, ktorý ti príde na e-mail.</p>
         <div><wa-button variant="brand" href={LOGIN}>Prihlásiť sa</wa-button></div>
         <p class="text-quiet">Rozhodca sa neprihlasuje, stačí mu odkaz od staviteľa. Prihlásenie zabezpečuje Cloudflare, ktorý na to spracúva tvoj e-mail.</p>
       {/if}

@@ -87,7 +87,8 @@ A person who has had the link could have saved everything. Replacing the link st
 
 Only signed-in people may create a review. Controllers don't sign in, the link is enough for them.
 [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/) signs people in
-with a code sent by e-mail, and the server verifies its token (`App/worker/access.js`). Until Access is set up, nobody can create a review.
+with Google or a code sent by e-mail, and the server verifies its token (`App/worker/access.js`). Until Access is set up, nobody can create a review.
+A review doesn't know who created it, access to it is only by its links. So another way of signing in can replace Access without changing reviews.
 
 1. In Cloudflare, add the domain, and an Access application for the path `/api/create` of the host name, with the e-mail addresses of course setters in its policy.
 2. In `App/wrangler.jsonc`, fill in `ACCESS_TEAM_DOMAIN` (`team.cloudflareaccess.com`) and `ACCESS_AUD` of the application, and add
