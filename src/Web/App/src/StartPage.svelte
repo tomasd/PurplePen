@@ -1,5 +1,5 @@
 <script>
-  import { createReview, makeLink, openReview } from './lib/api.js';
+  import { createReview, isSignedIn, LOGIN, makeLink, openReview } from './lib/api.js';
   import { keepFile } from './lib/drafts.js';
   import { addMyReview, getAuthor, getMyReviews, setAuthor } from './lib/storage.js';
   import { uploadVersion } from './lib/upload.js';
@@ -10,6 +10,7 @@
   let author = $state(getAuthor());
   let consent = $state(false);
   let uploading = $state(false);
+  const signedIn = isSignedIn();
 
   async function create({ event, file, mapFile, note, onProgress }) {
     setAuthor(author.trim());
@@ -47,14 +48,26 @@
 
   <section class="box stack" style="--gap: var(--wa-space-m)">
     <h2>Nové review</h2>
-    <wa-input label="Tvoje meno" maxlength="60" autocomplete="name" value={author} disabled={uploading} oninput={e => author = e.currentTarget.value}></wa-input>
-    <wa-checkbox checked={consent} disabled={uploading} onchange={e => consent = e.currentTarget.checked}>Vydavateľ mapy súhlasí, aby som ju takto ukázal ľuďom, ktorým pošlem odkaz.</wa-checkbox>
-    {#if consent && author.trim()}
-      <VersionForm submitLabel="Vytvoriť review" onsubmit={create} bind:uploading />
-    {:else}
-      <p class="text-quiet">Najprv vyplň meno a&nbsp;potvrď súhlas, potom vyberieš súbory.</p>
-    {/if}
+    {#await signedIn}
+      <p role="status">Zisťujem prihlásenie</p>
+    {:then ok}
+      {#if ok}
+        <wa-input label="Tvoje meno" maxlength="60" autocomplete="name" value={author} disabled={uploading} oninput={e => author = e.currentTarget.value}></wa-input>
+        <wa-checkbox checked={consent} disabled={uploading} onchange={e => consent = e.currentTarget.checked}>Vydavateľ mapy súhlasí, aby som ju takto ukázal ľuďom, ktorým pošlem odkaz.</wa-checkbox>
+        {#if consent && author.trim()}
+          <VersionForm submitLabel="Vytvoriť review" onsubmit={create} bind:uploading />
+        {:else}
+          <p class="text-quiet">Najprv vyplň meno a&nbsp;potvrď súhlas, potom vyberieš súbory.</p>
+        {/if}
+      {:else}
+        <p>Nové review môže založiť len prihlásený staviteľ. Prihlásiš sa cez Google alebo kódom, ktorý ti príde na e-mail.</p>
+        <div><wa-button variant="brand" href={LOGIN}>Prihlásiť sa</wa-button></div>
+        <p class="text-quiet">Rozhodca sa neprihlasuje, stačí mu odkaz od staviteľa. Prihlásenie zabezpečuje Cloudflare, ktorý na to spracúva tvoj e-mail.</p>
+      {/if}
+    {:catch error}
+      <wa-callout class="error" variant="danger" size="s" role="alert">Nepodarilo sa zistiť prihlásenie. {error.message}</wa-callout>
+    {/await}
   </section>
 
-  <p class="text-quiet">Trate aj obrázok mapy sa zašifrujú v&nbsp;tomto prehliadači. Súbor mapy ani .ppen sa nikam neposiela. Prečíta ich len ten, kto má odkaz.</p>
+  <p class="text-quiet">Trate aj obrázok mapy sa zašifrujú v&nbsp;tomto prehliadači. Súbor mapy ani .ppen sa nikam neposiela. Prečíta ich len ten, kto má odkaz. Rok po poslednej zmene sa preteky zo servera zmažú.</p>
 </main>

@@ -17,7 +17,8 @@
   },
   "dependencies": {
     "@awesome.me/webawesome": "^3.16.0",
-    "@fontsource-variable/roboto": "^6.0.1"
+    "@fontsource-variable/roboto": "^6.0.1",
+    "jose": "^6.3.1"
   },
   "overrides": {
     "parse5": "8.1.1",

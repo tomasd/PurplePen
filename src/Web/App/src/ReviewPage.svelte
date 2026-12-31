@@ -23,6 +23,7 @@
 
   let review;
   let role = $state('');
+  let deletion = $state(null); // when the server deletes the review, if nobody changes it
   let entries = $state.raw([]);
   let contents = $state.raw([]); // of versions, in the same order
   let loadError = $state('');
@@ -141,6 +142,7 @@
         return withHash(content, content.map);
       }));
       role = result.role;
+      deletion = result.deletion;
       if (result.entries.length > 0) entries = all;
       if (added.length > 0) contents = [...contents, ...added];
       if (!courses.some(item => item.id === courseId)) {
@@ -528,6 +530,10 @@
     {#each [editor?.error, editor?.saveError] as message, index (index)}
       {#if message}<wa-callout class="error" variant="danger" size="s" role="alert">{message}</wa-callout>{/if}
     {/each}
+    {#if deletion && deletion < Date.now() + 30 * 24 * 60 * 60 * 1000}
+      <wa-callout variant="warning" size="s" role="status">Tieto preteky sa rok nezmenili a&nbsp;{new Date(deletion).toLocaleDateString('sk')} sa zo servera zmažú.
+        <button class="text-button" disabled={busy} onclick={() => save({ type: 'keep' })}>Ponechať ďalší rok</button></wa-callout>
+    {/if}
     {#if actionError}<wa-callout class="error" variant="danger" size="s" role="alert">{actionError}</wa-callout>{/if}
 
     <main class="fill-last" hidden={view !== 'plan'}>

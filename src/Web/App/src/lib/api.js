@@ -3,7 +3,8 @@ import { decrypt, decryptJson, encrypt, encryptJson, importKey, newKey } from '.
 
 export class ApiError extends Error {
   constructor(status) {
-    super(status === 404 || status === 401 ? 'Tento odkaz neplatí. Staviteľ ho mohol zrušiť.' : `Server odpovedal chybou ${status}.`);
+    super(status === 404 || status === 401 ? 'Tento odkaz neplatí. Staviteľ ho mohol zrušiť.'
+      : status === 413 ? 'Preteky sú príliš veľké.' : `Server odpovedal chybou ${status}.`);
     this.status = status;
   }
 }
@@ -21,9 +22,23 @@ export function parseLink(hash) {
   return match && { id: match[1], key: match[2], token: match[3] };
 }
 
+// Signing in is a page of Cloudflare Access, which can't be shown for a request made by this page. It returns here.
+export const LOGIN = '/api/create?login';
+const requestCreate = method => fetch('/api/create', { method, redirect: 'manual' });
+const needsLogin = response => response.type === 'opaqueredirect' || response.status === 401 || response.status === 403;
+
+export async function isSignedIn() {
+  const response = await requestCreate('GET');
+  if (!response.ok && !needsLogin(response)) throw new ApiError(response.status);
+  return response.ok;
+}
+
 // Creates an empty review. Returns the parts of the link of the course setter, and the token of the controller.
 export async function createReview() {
-  const { id, setterToken, controllerToken } = await (await send('/api/create', { method: 'POST' })).json();
+  const response = await requestCreate('POST');
+  if (needsLogin(response)) throw new Error('Prihlásenie vypršalo. Obnov stránku a\u00a0prihlás sa znova.');
+  if (!response.ok) throw new ApiError(response.status);
+  const { id, setterToken, controllerToken } = await response.json();
   return { id, key: newKey(), token: setterToken, controllerToken };
 }
 
@@ -36,15 +51,15 @@ export async function openReview({ id, key: keyText, token }) {
     id,
     keyText,
 
-    // Gets the entries after the given one. Returns { role, entries: [{ seq, role, at, ...content }] }.
+    // Gets the entries after the given one. Returns { role, deletion, entries: [{ seq, role, at, ...content }] }.
     // An entry that can't be read has no content, so that one bad entry doesn't make the review unusable.
     async getEntries(after) {
-      const { role, entries } = await (await send(`${url}/entries?after=${after}`, { headers })).json();
+      const { role, deletion, entries } = await (await send(`${url}/entries?after=${after}`, { headers })).json();
       const contents = await Promise.all(entries.map(({ data }) =>
         decryptJson(key, `${id}/entry`, Uint8Array.from(atob(data), char => char.charCodeAt(0))).catch(() => null)));
       if (after === 0 && contents.length > 0 && contents.every(content => content === null))
         throw new Error('Odkaz nemá správny kľúč. Skopíruj ho znova celý.');
-      return { role, entries: entries.map(({ data, ...rest }, index) => ({ ...contents[index], ...rest })) };
+      return { role, deletion, entries: entries.map(({ data, ...rest }, index) => ({ ...contents[index], ...rest })) };
     },
 
     async addEntry(content) {
