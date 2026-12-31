@@ -27,6 +27,14 @@ kbd { font: var(--type-meta); color: var(--wa-color-text-quiet); }
 .control-order { margin: 0; padding: 0; list-style: none; }
 .control-order li { display: flex; border-block-end: var(--wa-border-width-s) solid var(--wa-color-neutral-border-quiet); }
 .control-order button { min-width: 2rem; min-height: 1.75rem; padding: 0 var(--wa-space-xs); background: none; border: 0; }
+.control-order [data-handle] { align-self: center; padding: 0 var(--wa-space-s); color: var(--wa-color-text-quiet); touch-action: none; }
+
+/* Lists whose order is changed by dragging. Exceptions: data-dragging is what is being dragged, data-drop where it goes. */
+[data-sort] { user-select: none; }
+[data-dragging] { opacity: 0.5; }
+[data-drop='before'] { box-shadow: inset 0 3px var(--wa-color-brand-fill-loud); }
+[data-drop='after'] { box-shadow: inset 0 -3px var(--wa-color-brand-fill-loud); }
+
 .control-order button:hover { background: var(--wa-color-neutral-fill-quiet); }
 .control-order .control-order__name { flex: 1; padding-inline-start: var(--wa-space-s); text-align: start; }
 

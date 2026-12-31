@@ -5,6 +5,7 @@ import { parseLink } from '../src/lib/api.js';
 import { approvalState, buildReview } from '../src/lib/review.js';
 import { courseFacts, estimate, missesTarget, neededPace, parsePace, parseTarget, plannedLength } from '../src/lib/plan.js';
 import { BEND, findTool, GAP, getHandles, makeChange, makeMove, REMOVE_BEND, TOOLS, toolsFor } from '../src/lib/tools.js';
+import { findPlace } from '../src/lib/reorder.js';
 import { chooseLevel, planBlocks, planLevels, TILE, tileName, tilesInArea } from '../src/lib/tiles.js';
 
 const control = (id, x, y) => ({ id, kind: 'Normal', code: String(30 + id), number: id, x, y, text: '' });
@@ -173,6 +174,11 @@ describe('changes of courses', () => {
     expect(moved.legs[0].lines[0].points).toEqual([1, 0, 10, 2]);
     expect(course.legs[0].lines[0].points).toEqual([1, 0, 9, 0]);
   });
+});
+
+test('an item that is dragged goes between the others', () => {
+  const middles = [10, 30, 50, 70];
+  expect([0, 15, 45, 55, 99].map(y => findPlace(middles, 1, y))).toEqual([0, 1, 1, 2, 3]);
 });
 
 describe('plan', () => {

@@ -3,6 +3,7 @@
   import Field from './Field.svelte';
   import SymbolPicker from './SymbolPicker.svelte';
   import { controlLabel } from './lib/courses.js';
+  import { reorder } from './lib/reorder.js';
   import { nameWithKey, toolsFor } from './lib/tools.js';
   import ToolIcon from './ToolIcon.svelte';
 
@@ -17,6 +18,12 @@
   async function toggle(item, { currentTarget }) {
     const { checked } = currentTarget;
     if (await edit({ op: 'changeSpecialCourses', special: special.id, course: item.id || null, shown: checked }) === null) currentTarget.checked = !checked;
+  }
+
+  const canMove = item => !['Start', 'Finish', 'MapIssue'].includes(item.kind) && course.kind !== 'Score';
+  function moveControl(from, to) {
+    const { courseControl } = course.controls.filter(canMove)[from];
+    return edit({ op: 'moveInCourse', course: id, courseControl, offset: to - from });
   }
 
   // The field is only for asking, so it is empty again afterwards.
@@ -91,23 +98,14 @@
     <section class="stack">
       <Field label="Názov" maxlength="60" value={course.name} save={name => edit({ op: 'renameCourse', course: id, name })} />
       <Field label="Prevýšenie, m" type="number" min="0" max="9999" value={course.climb ?? ''} save={climb => edit({ op: 'changeClimb', course: id, climb: climb === '' ? null : Number(climb) })} />
-      <div class="cluster">
-        <button class="text-button" onclick={() => edit({ op: 'sortCourse', course: id, offset: -1 })}>Vyššie</button>
-        <button class="text-button" onclick={() => edit({ op: 'sortCourse', course: id, offset: 1 })}>Nižšie</button>
-        <button class="text-button" onclick={() => edit({ op: 'duplicateCourse', course: id, name: `${course.name} kópia` })}>Kopírovať trať</button>
-        <button class="text-button" onclick={() => edit({ op: 'deleteCourse', course: id })}>Zmazať trať</button>
-      </div>
     </section>
   {/key}
   <h2>Poradie kontrol</h2>
-  <ol class="control-order">
+  <ol class="control-order" {@attach reorder(moveControl)}>
     {#each course.controls as item, index (`${item.courseControl ?? item.id}-${index}`)}
-      <li>
+      <li data-sort={canMove(item) ? '' : null} title={canMove(item) ? 'Potiahni na iné miesto (alebo Alt+↑ a Alt+↓)' : null}>
         <button class="control-order__name" onclick={() => onselect({ kind: 'control', control: item.id, courseControl: item.courseControl })}>{controlLabel(item)}</button>
-        {#if item.kind !== 'Start' && item.kind !== 'Finish' && item.kind !== 'MapIssue' && course.kind !== 'Score'}
-          <button aria-label="Posunúť {controlLabel(item)} skôr" onclick={() => edit({ op: 'moveInCourse', course: id, courseControl: item.courseControl, offset: -1 })}>↑</button>
-          <button aria-label="Posunúť {controlLabel(item)} neskôr" onclick={() => edit({ op: 'moveInCourse', course: id, courseControl: item.courseControl, offset: 1 })}>↓</button>
-        {/if}
+        {#if canMove(item)}<span data-handle aria-hidden="true">⠿</span>{/if}
       </li>
     {/each}
   </ol>

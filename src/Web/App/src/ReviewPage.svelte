@@ -16,6 +16,7 @@
   import { getAuthor, removeMyReview, setAuthor } from './lib/storage.js';
   import { findTool, getHandles, makeChange, makeMove, SELECT, SPECIAL_NAMES, TOOLS, toolsFor } from './lib/tools.js';
   import { uploadVersion } from './lib/upload.js';
+  import { reorder } from './lib/reorder.js';
 
   let { link } = $props();
   const REFRESH = 10000;
@@ -222,6 +223,15 @@
     if (move && place.x !== undefined) mapView.show([place]);
   }
 
+  // "from" and "to" are indexes without all controls, which are always the first.
+  const moveCourse = (from, to) => edit({ op: 'sortCourse', course: courses.filter(item => item.id)[from].id, offset: to - from });
+
+  function changeCourse({ id, name }, action) {
+    if (action === 'copy') return edit({ op: 'duplicateCourse', course: id, name: `${name} kópia` });
+    if (action === 'delete') return edit({ op: 'deleteCourse', course: id });
+    return edit({ op: 'sortCourse', course: id, offset: action === 'up' ? -1 : 1 });
+  }
+
   function chooseCourse(id) {
     courseId = id;
     anchor = null;
@@ -406,7 +416,8 @@
     const added = await editor.edit(change);
     if (added?.course) chooseCourse(added.course);
     if (added?.special) anchor = { kind: 'special', special: added.special };
-    else if (added?.control) anchor = { kind: 'control', control: added.control, courseControl: added.courseControl };
+    // After a change of the order, the list stays open for the next one.
+    else if (added?.control && change.op !== 'moveInCourse') anchor = { kind: 'control', control: added.control, courseControl: added.courseControl };
     return added;
   }
 
@@ -527,15 +538,26 @@
     <main class="workspace" hidden={view !== 'map'}>
       <aside class="rail">
         <h2 class="wide-only">Trate</h2>
-        <div class="course-list">
+        <div class="course-list" {@attach editor && reorder(moveCourse)}>
           {#each courses as item (item.id)}
             {const { text: statusText, tone } = $derived(status(item))}
-            <button aria-current={item.id === course.id} onclick={() => chooseCourse(item.id)}>
-              <b>{item.kind === 'All' ? 'Všetky kontroly' : item.name}</b><span data-tone="attention">{openCount(item) || ''}</span>
-              {#if item.kind === 'All'}<small class="text-quiet">{item.controls.length}</small>
-              {:else}<small class="text-quiet">{formatKm(item.length)}&nbsp;km{item.climb ? `, ${formatMeters(item.climb)}` : ''}</small>{/if}
-              <small data-tone={tone}>{statusText}</small>
-            </button>
+            <div class="course-row" data-sort={editor && item.id ? '' : null}>
+              <button aria-current={item.id === course.id} title={editor && item.id ? 'Potiahni na iné miesto (alebo Alt+↑ a Alt+↓)' : null} onclick={() => chooseCourse(item.id)}>
+                <b>{item.kind === 'All' ? 'Všetky kontroly' : item.name}</b><span data-tone="attention">{openCount(item) || ''}</span>
+                {#if item.kind === 'All'}<small class="text-quiet">{item.controls.length}</small>
+                {:else}<small class="text-quiet">{formatKm(item.length)}&nbsp;km{item.climb ? `, ${formatMeters(item.climb)}` : ''}</small>{/if}
+                <small data-tone={tone}>{statusText}</small>
+              </button>
+              {#if editor && item.id}
+                <wa-dropdown size="s" onwa-select={event => changeCourse(item, event.detail.item.value)}>
+                  <button slot="trigger" class="course-row__menu" aria-label="Zmeniť trať {item.name}">⋯</button>
+                  <wa-dropdown-item value="up">Vyššie</wa-dropdown-item>
+                  <wa-dropdown-item value="down">Nižšie</wa-dropdown-item>
+                  <wa-dropdown-item value="copy">Kopírovať trať</wa-dropdown-item>
+                  <wa-dropdown-item value="delete" variant="danger">Zmazať trať</wa-dropdown-item>
+                </wa-dropdown>
+              {/if}
+            </div>
           {/each}
         </div>
         {#if editor}

@@ -18,5 +18,9 @@
   "dependencies": {
     "@awesome.me/webawesome": "^3.16.0",
     "@fontsource-variable/roboto": "^6.0.1"
+  },
+  "overrides": {
+    "parse5": "8.1.1",
+    "ws": "8.23.4"
   }
 }

@@ -363,7 +363,7 @@ namespace PurplePen.Web
                 throw new EditException("repeated");
         }
 
-        // Move a control by "offset", which is -1 or 1, in the order of a course.
+        // Move a control by "offset" places in the order of a course.
         private void MoveInCourse(JsonElement change)
         {
             Id<Course> courseId = GetCourseId(change);
@@ -445,16 +445,18 @@ namespace PurplePen.Web
                 isScore ? 0 : -1, null, eventDB.GetEvent().mapScale, -1, null, DescriptionKind.Symbols, 1, true, false);
         }
 
-        // Exchange a course with the one before ("offset" is -1) or after it (1).
+        // Move a course by "offset" places in the order of courses.
         private void SortCourse(JsonElement change)
         {
-            Id<Course>[] order = QueryEvent.SortedCourseIds(eventDB, true);
-            int index = Array.IndexOf(order, GetCourseId(change));
+            List<Id<Course>> order = QueryEvent.SortedCourseIds(eventDB, true).ToList();
+            Id<Course> moved = GetCourseId(change);
+            int index = order.IndexOf(moved);
             int target = index + GetInt(change, "offset");
-            if (target < 0 || target >= order.Length)
+            if (target < 0 || target >= order.Count)
                 throw new EditException("order");
-            (order[index], order[target]) = (order[target], order[index]);
-            for (int i = 0; i < order.Length; ++i)
+            order.RemoveAt(index);
+            order.Insert(target, moved);
+            for (int i = 0; i < order.Count; ++i)
                 ChangeEvent.ChangeCourseSortOrder(eventDB, order[i], i + 1);
         }
 
