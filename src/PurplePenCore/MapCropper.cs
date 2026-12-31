@@ -24,12 +24,13 @@ namespace PurplePen
         /// </summary>
         /// <param name="Removed">Number of objects removed because they were outside.</param>
         /// <param name="Cut">Number of lines and areas cut at the edge.</param>
-        /// <param name="Kept">Number of objects left whole although they reach over the edge: symbols, texts, images and rectangles.</param>
+        /// <param name="Kept">Number of objects left whole although they reach over the edge: symbols, texts and images.</param>
         public sealed record Result(int Removed, int Cut, int Kept);
 
         /// <summary>
         /// Removes everything outside of a rectangle from a map. Point symbols and texts can't be cut; they stay if their middle is inside.
-        /// Images and rectangles stay whole if any part is inside. A dashed line that is cut gets new dashes, which start at the cut.
+        /// Images stay whole if any part is inside. Rectangles that reach over the edge are removed, because they are usually frames around the
+        /// whole map. A dashed line that is cut gets new dashes, which start at the cut.
         /// Templates are not changed.
         /// </summary>
         /// <param name="map">The map to change. It must not be locked.</param>
@@ -91,6 +92,9 @@ namespace PurplePen
                     if (rings.Count == 0)
                         return nothing;
                     return new List<MapSymbol>() { areaSymbol.CloneDetached(new SymPathWithHoles(rings[0], rings.Count > 1 ? rings.Skip(1).ToArray() : null)) };
+
+                case RectangleSymbol:
+                    return IsInside(symbol.BoundingBox, area) ? null : nothing;
 
                 default:
                     return symbol.BoundingBox.IntersectsWith(area) ? null : nothing;

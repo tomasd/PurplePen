@@ -183,6 +183,8 @@ namespace PurplePenMcp.Tests
                 foreach (AreaLikeSymbol cut in after.AllSymbols.OfType<AreaLikeSymbol>())
                     Assert.That(cut.Path.MainPath.FlattenedPoints.All(point => allowed.Contains(point)));
 
+                Assert.That(after.AllSymbols.OfType<RectangleSymbol>().All(rectangle => allowed.Contains(rectangle.BoundingBox)));
+
                 // Inside, the lines are as long as before and the areas cover the same places.
                 float lengthBefore = before.AllSymbols.OfType<LineSymbol>().Sum(line => MapCropper.CropLine(line.Path, kept).Sum(part => part.Length));
                 Assert.That(after.AllSymbols.OfType<LineSymbol>().Sum(line => line.Path.Length), Is.EqualTo(lengthBefore).Within(0.2).Percent);

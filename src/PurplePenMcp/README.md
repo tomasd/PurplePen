@@ -64,5 +64,6 @@ They become ordinary special objects of Purple Pen, so you can edit them there.
 Coordinates, scale and georeferencing don't change, so courses made on the whole map still fit.
 
 - Lines and areas are cut exactly at the edge. Dashed lines get new dashes from the cut, so the gaps can move.
-- Point symbols and texts stay whole if their middle is inside; images and rectangles if any part is.
+- Point symbols and texts stay whole if their middle is inside, and images if any part is. Rectangles that reach over the edge,
+  such as a frame around the whole map, are removed.
 - Templates of the map are not cropped.
