@@ -82,6 +82,19 @@ namespace PurplePen.Web
         }
 
         /// <summary>
+        /// Cuts a rectangle out of an OCAD or OpenOrienteering Mapper map.
+        /// </summary>
+        /// <param name="path">Path of a file written by WriteFile. It doesn't change.</param>
+        /// <param name="left">Left edge in millimeters.</param>
+        /// <param name="bottom">Bottom edge. The Y axis points up.</param>
+        /// <param name="right">Right edge.</param>
+        /// <param name="top">Top edge.</param>
+        /// <returns>The new map in the same format.</returns>
+        [JSExport]
+        public static byte[] CropMap(string path, double left, double bottom, double right, double top) =>
+            EventCreator.CropMap(Path.Combine(AppContext.BaseDirectory, path), RectangleF.FromLTRB((float)left, (float)bottom, (float)right, (float)top));
+
+        /// <summary>
         /// Makes a new event from the map that was read last.
         /// </summary>
         /// <param name="options">JSON text, see EventCreator.</param>

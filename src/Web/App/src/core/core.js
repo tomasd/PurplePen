@@ -34,6 +34,7 @@ function call(name, ...args) {
 
 export const readEvent = (name, data) => call('readEvent', name, data);
 export const readMap = (name, data) => call('readMap', name, data);
+export const cropMap = (name, data, area) => call('cropMap', name, data, area); // returns the new map file
 export const createEvent = options => call('createEvent', JSON.stringify(options)); // from the map that was read last, see EventCreator.cs
 export const openEditor = (name, data) => call('openEditor', name, data);
 export const edit = change => call('edit', typeof change === 'string' ? change : JSON.stringify(change)); // 'undo', 'redo' or see EventEditor.cs

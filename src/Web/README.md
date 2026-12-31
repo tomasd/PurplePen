@@ -56,7 +56,8 @@ Paragraphs are at most `--size-line` wide. Numbers in tables are aligned to the 
 
 A new event needs only a map: OCAD, OpenOrienteering Mapper or a picture. `Core/EventCreator.cs` makes a `.ppen` file from it, with the
 settings that the wizard of Purple Pen has, and one course without controls for each category (`App/src/lib/categories.js`). Maps up to
-1:5000 get the sprint standard. From there on it is the same as when an existing `.ppen` file is uploaded.
+1:5000 get the sprint standard. An OCAD or OpenOrienteering Mapper map can be cropped first (`PurplePenCore/MapCropper.cs`): the event then uses
+a new map file, which can be downloaded, and the original one stays as it was. Coordinates are the same in both. From there on it is the same as when an existing `.ppen` file is uploaded.
 
 ## Plan
 

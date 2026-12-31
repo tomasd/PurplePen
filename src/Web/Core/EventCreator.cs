@@ -96,6 +96,29 @@ namespace PurplePen.Web
             return data;
         }
 
+        /// <summary>
+        /// Cuts a rectangle out of an OCAD or OpenOrienteering Mapper map.
+        /// </summary>
+        /// <param name="mapFileName">Full path of the map file. It doesn't change.</param>
+        /// <param name="area">The part to keep, in map coordinates.</param>
+        /// <returns>The new map in the same format.</returns>
+        public static byte[] CropMap(string mapFileName, RectangleF area)
+        {
+            byte[] data = File.ReadAllBytes(mapFileName);
+            // Reading decrypts the map without telling, and then the new file would not be encrypted. The page translates the other error.
+            if (data.AsSpan().StartsWith("EMOC"u8))
+                throw new InvalidOperationException("crop:encrypted");
+
+            using Map map = new Map(Services.TextMetricsProvider, Services.FileLoaderProvider.GetFileLoaderForDirectory(Path.GetDirectoryName(mapFileName)));
+            MapFileFormat format = InputOutput.ReadFile(data, mapFileName, map);
+            MapCropper.Crop(map, area);
+            using (map.Read()) {
+                if (!map.AllSymbols.Any())
+                    throw new InvalidOperationException("crop:empty");
+            }
+            return InputOutput.WriteToBytes(map, mapFileName, format);
+        }
+
         // The page that courses are printed on, for the whole map.
         private PrintArea GetPrintArea(float dpi)
         {

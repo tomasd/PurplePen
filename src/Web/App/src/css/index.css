@@ -15,6 +15,7 @@
 @import url('./blocks/comment.css') layer(blocks);
 @import url('./blocks/edit.css') layer(blocks);
 @import url('./blocks/map.css') layer(blocks);
+@import url('./blocks/map-crop.css') layer(blocks);
 @import url('./blocks/panel.css') layer(blocks);
 @import url('./blocks/plan-table.css') layer(blocks);
 @import url('./blocks/tabs.css') layer(blocks);

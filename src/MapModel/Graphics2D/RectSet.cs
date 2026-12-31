@@ -23,8 +23,7 @@ namespace PurplePen.Graphics2D
 
         public RectSet(RectangleF rect) : this()
         {
-            Debug.Assert(rect.Left <= rect.Right && rect.Top <= rect.Bottom);
-            rectangles.Add(rect);
+            Add(rect);
         }
 
         public IEnumerable<RectangleF> Rectangles {
@@ -48,9 +47,9 @@ namespace PurplePen.Graphics2D
 
         public void Add(RectangleF rect)
         {
-            Debug.Assert(rect.Left <= rect.Right && rect.Top <= rect.Bottom);
             if (rect.IsEmpty)
                 return;
+            Debug.Assert(rect.Left <= rect.Right && rect.Top <= rect.Bottom);
 
             // If the rectangle is already contained in our existing rectangles, no need to do anything.
             foreach (RectangleF r in rectangles) {

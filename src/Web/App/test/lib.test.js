@@ -1,4 +1,5 @@
 import { allCategories, courseNames, eventFileName, setChosen, setLetter } from '../src/lib/categories.js';
+import { croppedName, dragArea, moveArea, startArea } from '../src/lib/crop.js';
 import { describe, expect, test } from 'vitest';
 import { anchorLabel, compareCourses, fingerprint, locate, moveControl, sharedWith } from '../src/lib/courses.js';
 import { decryptJson, encryptJson, importKey, newKey } from '../src/lib/crypto.js';
@@ -235,6 +236,42 @@ describe('categories', () => {
   test('names the file', () => {
     expect(eventFileName(' Jarný pohár 1/2: Borinka ')).toBe('Jarný pohár 1 2 Borinka.ppen');
     expect(eventFileName('???')).toBe('preteky.ppen');
+  });
+});
+
+describe('cropping', () => {
+  const bounds = { left: -100, right: 100, bottom: 0, top: 300 };
+  const area = { left: 0, right: 50, bottom: 100, top: 200 };
+
+  test('starts inside of the map', () => {
+    expect(startArea(bounds)).toEqual({ left: -80, right: 80, bottom: 30, top: 270 });
+  });
+
+  test('drags a corner, the whole rectangle or a new one', () => {
+    expect(dragArea(area, { x: 51, y: 199 }, 3)({ x: 70, y: 250 }, bounds)).toEqual({ left: 0, right: 70, bottom: 100, top: 250 });
+    expect(dragArea(area, { x: 51, y: 199 }, 3)({ x: -40, y: 50 }, bounds)).toEqual({ left: -40, right: 0, bottom: 50, top: 100 });
+    expect(dragArea(area, { x: 20, y: 150 }, 3)({ x: 30, y: 400 }, bounds)).toEqual({ left: 10, right: 60, bottom: 200, top: 300 });
+    expect(dragArea(area, { x: -50, y: 50 }, 3)({ x: -200, y: 20 }, bounds)).toEqual({ left: -100, right: -50, bottom: 20, top: 50 });
+  });
+
+  test('takes the nearer corner of a small rectangle, and its middle moves it', () => {
+    const small = { left: 0, right: 12, bottom: 100, top: 112 };
+    expect(dragArea(small, { x: 11, y: 101 }, 14)({ x: 60, y: 60 }, bounds)).toEqual({ left: 0, right: 60, bottom: 60, top: 112 });
+    expect(dragArea(small, { x: 6, y: 106 }, 14)({ x: 16, y: 106 }, bounds)).toEqual({ left: 10, right: 22, bottom: 100, top: 112 });
+  });
+
+  test('a click beside it changes nothing', () => {
+    expect(dragArea(area, { x: -50, y: 50 }, 3)({ x: -48, y: 50 }, bounds)).toBe(area);
+  });
+
+  test('is never too small or outside', () => {
+    expect(dragArea(area, { x: 95, y: 5 }, 3)({ x: 100, y: 5 }, bounds)).toEqual({ left: 85, right: 95, bottom: 5, top: 15 });
+    expect(moveArea(area, -80, 0, bounds, true)).toEqual({ left: 0, right: 10, bottom: 100, top: 200 });
+    expect(moveArea(area, 0, 150, bounds, true)).toEqual({ left: 0, right: 50, bottom: 190, top: 200 });
+  });
+
+  test('names the file', () => {
+    expect([croppedName('Borinka 2026.v2.ocd'), croppedName('mapa')]).toEqual(['Borinka 2026.v2-vyrez.ocd', 'mapa-vyrez']);
   });
 });
 

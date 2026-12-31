@@ -1,0 +1,5 @@
+/* The map of a new event with the rectangle that it is cropped to. */
+.map-crop { display: block; width: 100%; max-height: 70vh; background: var(--color-map-paper); border: var(--wa-border-width-s) solid var(--wa-color-surface-border); cursor: crosshair; touch-action: none; }
+.map-crop__outside { fill: var(--wa-color-neutral-30); fill-opacity: 0.45; fill-rule: evenodd; }
+.map-crop__area { fill: transparent; stroke: var(--wa-color-brand-fill-loud); stroke-width: 2; vector-effect: non-scaling-stroke; cursor: move; }
+.map-crop__corner { fill: var(--color-map-paper); stroke: var(--wa-color-brand-fill-loud); stroke-width: 2; vector-effect: non-scaling-stroke; }

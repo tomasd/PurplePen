@@ -47,6 +47,10 @@ const functions = {
     core.WriteFile(`event/${name}`, data);
     return JSON.parse(core.ReadMap(`event/${name}`));
   },
+  cropMap: (core, name, data, { left, bottom, right, top }) => {
+    core.WriteFile(`event/${name}`, data);
+    return core.CropMap(`event/${name}`, left, bottom, right, top);
+  },
   createEvent: (core, options) => core.CreateEvent(options),
   openEditor: (core, name, data) => {
     core.WriteFile(`event/${name}`, data);
