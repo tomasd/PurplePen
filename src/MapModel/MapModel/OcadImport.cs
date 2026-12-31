@@ -1745,6 +1745,7 @@ namespace PurplePen.MapModel
 
             string fontName;
             float fontSize;
+            int alignment = 0;
             if (version >= 12 && obj.objectString != null && obj.ObjectStringType == 3) {
                 OcadParamString paramString = new OcadParamString();
                 paramString.CreateFromString(1, 0, obj.objectString);
@@ -1752,7 +1753,7 @@ namespace PurplePen.MapModel
                 fontSize = GetParamFloat(paramString, 's', 27.0F);
                 int bold = GetParamInt(paramString, 'b', 0);
                 int italic = GetParamInt(paramString, 'i', 0);
-                int alignment = GetParamInt(paramString, 'a', 0);
+                alignment = GetParamInt(paramString, 'a', 0);
                 
                 if (bold != 0)
                     SymbolNotRenderable("OCAD 12 feature: text in layout layer with bold font", null);
@@ -1808,7 +1809,17 @@ namespace PurplePen.MapModel
 
             CheckFont(fontName);
 
-            return new ImageTextSymbol(symdef, lines, ColorFromCompressedCMYK(obj.Col), fontName, fontSize, location, angle, width, isVisible, sortOrder);
+            ImageTextSymbol symbol = new ImageTextSymbol(symdef, lines, ColorFromCompressedCMYK(obj.Col), fontName, fontSize, location, angle, width, isVisible, sortOrder);
+
+            // The location of unformatted text is its center or right side if it is aligned so. The lines are still aligned left.
+            DecodeAlignment((short) alignment, out TextSymDefHorizAlignment horizAlignment, out _);
+            if (!formatted && (horizAlignment == TextSymDefHorizAlignment.Center || horizAlignment == TextSymDefHorizAlignment.Right)) {
+                float shift = (horizAlignment == TextSymDefHorizAlignment.Center) ? symbol.TextSize.Width / 2 : symbol.TextSize.Width;
+                location.X -= (float)(shift * Math.Cos(angle / 360.0 * 2 * Math.PI));
+                location.Y -= (float)(shift * Math.Sin(angle / 360.0 * 2 * Math.PI));
+                symbol = new ImageTextSymbol(symdef, lines, ColorFromCompressedCMYK(obj.Col), fontName, fontSize, location, angle, width, isVisible, sortOrder);
+            }
+            return symbol;
         }
 
         ImageBitmapSymbol CreateImageBitmapObject(ImageSymDef symdef, string path, PointF location, float mmPerPixX, float mmPerPixY, byte[] embeddedData, bool isVisible, int sortOrder )

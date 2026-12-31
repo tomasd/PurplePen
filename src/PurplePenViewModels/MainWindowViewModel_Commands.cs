@@ -2882,6 +2882,15 @@ namespace PurplePen.ViewModels
         }
 
         /// <summary>
+        /// Opens the web page with the package that lets the Claude app work with Purple Pen events.
+        /// </summary>
+        [RelayCommand]
+        private async Task OpenConnectToAIWebSite()
+        {
+            await Services.WebsiteLauncher.ShowWebsite("https://github.com/tomasd/PurplePen/releases");
+        }
+
+        /// <summary>
         /// Opens the main Purple Pen web site.
         /// </summary>
         [RelayCommand]

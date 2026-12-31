@@ -4448,6 +4448,15 @@ namespace AvPurplePen {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to _Connect to AI (Claude).
+        /// </summary>
+        public static string MainFrame_connectToAIMenu_Text {
+            get {
+                return ResourceManager.GetString("MainFrame_connectToAIMenu_Text", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Temporary Construction.
         /// </summary>
         public static string MainFrame_constructionToolStripMenuItem_Text {

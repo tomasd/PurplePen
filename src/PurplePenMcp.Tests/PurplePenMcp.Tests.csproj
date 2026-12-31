@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PurplePenMcp\PurplePenMcp.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The names match the reference in the event file on case-sensitive file systems. -->
+    <None Include="..\TestFiles\marymoor.ppen" Link="TestFiles\marymoor.ppen" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\TestFiles\marymoor.ocd" Link="TestFiles\Marymoor.ocd" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\TestFiles\SpecialLegs.ppen" Link="TestFiles\legs\SpecialLegs.ppen" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\TestFiles\marymoor.ocd" Link="TestFiles\legs\marymoor.ocd" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\TestFiles\relay\relay.ppen" Link="TestFiles\relay\relay.ppen" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\TestFiles\pdfcourse\UWLetter.ppen" Link="TestFiles\pdf\UWLetter.ppen" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\TestFiles\pdfcourse\UWLetter.pdf" Link="TestFiles\pdf\UWLetter.pdf" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\MapModel\TestFiles\ocadimport\nonrenderable12.ocd" Link="TestFiles\layout\aligned.ocd" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\MapModel\TestFiles\openmapper\text2.omap" Link="TestFiles\layout\text2.omap" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\TestFiles\exportxml\TeanawayClipped.ocd" Link="TestFiles\crop\TeanawayClipped.ocd" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\MapModel\TestFiles\openmapper\NSeattleCollege.omap" Link="TestFiles\crop\NSeattleCollege.omap" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\MapModel\TestFiles\skia_render\layout_objects12.ocd" Link="TestFiles\layout\layout.ocd" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit3TestAdapter" />
+  </ItemGroup>
+
+</Project>
