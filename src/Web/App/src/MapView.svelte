@@ -120,7 +120,7 @@
 
   let element;
   const pointers = new Map();
-  let dragged = false;
+  let dragged = $state(false);
   const position = event => {
     const box = element.getBoundingClientRect();
     return { x: event.clientX - box.left, y: event.clientY - box.top };
@@ -199,14 +199,29 @@
   const handles = $derived(editing?.handles ?? []);
   // Drawings are in millimeters.
   const toScreen = $derived(view && `translate(${width / 2 - view.x * view.scale} ${height / 2 + view.y * view.scale}) scale(${view.scale})`);
+  // A cross shows the exact place of a control that is selected, dragged or being added, as in Purple Pen. There the arms are 1.5 mm, of
+  // a circle with the radius of 2.7 mm.
+  const crossed = $derived.by(() => {
+    if (!editing || !view) return null;
+    if (!tool) return course.controls.find(control => control.id === (drag?.what.control ?? selected?.control)) ?? null;
+    if (!tool.kind || !cursor) return null;
+    const { radius } = [...course.controls, ...editing.others].find(control => control.kind === tool.kind) ?? {};
+    return { kind: tool.kind, radius, ...cursor };
+  });
+  // Lines of one pixel are sharp in the middle of a pixel.
+  function crossPath({ x, y, radius }) {
+    const [left, top] = [Math.floor(sx(x)) + 0.5, Math.floor(sy(y)) + 0.5];
+    const arm = Math.max(Math.round((radius || 2.7) * 0.55 * view.scale), 8);
+    return `M${left - arm} ${top}h${2 * arm}M${left} ${top - arm}v${2 * arm}`;
+  }
   // A control that is visited twice is drawn once.
   const controls = $derived([...new Map(course.controls.map(control => [control.id, control])).values()]);
 </script>
 
 <svelte:window onkeydown={keydown} />
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
-<div class="map" data-tool={!!tool} bind:this={element} bind:clientWidth={width} bind:clientHeight={height} {@attach wheel} role="group" aria-label="Mapa s traťou {course.name}"
-  onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onclick={event => { if (dragged) return; if (tool) place(event); else onselect(null); }}>
+<div class="map" data-tool={!!tool} data-aiming={!!crossed && (!!tool || (dragged && !!drag))} bind:this={element} bind:clientWidth={width} bind:clientHeight={height} {@attach wheel} role="group" aria-label="Mapa s traťou {course.name}"
+  onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onpointerleave={() => cursor = null} onclick={event => { if (dragged) return; if (tool) place(event); else onselect(null); }}>
   {#if view}
     {#each tiles as tile (tile.name)}
       {#if urls.get(tile.name)}
@@ -291,6 +306,15 @@
       {#each handles as handle, index (index)}
         <circle class="handle" cx={sx(handle.x)} cy={sy(handle.y)} r="6" data-drag={dragging({ handle: index })} transform={shift(moved('handle', index))} />
       {/each}
+      {#if crossed}
+        {#if tool}
+          <g class="course" data-preview="true" stroke-width={line}>
+            {#if tool.kind === 'Start'}<polygon points={triangle(crossed, crossed.radius ?? 3.5)} />
+            {:else if tool.kind !== 'CrossingPoint'}<circle cx={sx(crossed.x)} cy={sy(crossed.y)} r={(crossed.radius ?? 2.7) * view.scale} />{/if}
+          </g>
+        {/if}
+        <path class="cross" d={crossPath(crossed)} />
+      {/if}
       {#if tool && placed.length}
         <polyline class="sketch" points={[...placed, ...(cursor ? [cursor] : [])].map(({ x, y }) => point(x, y)).join(' ')} />
         {#each placed as { x, y }, index (index)}<circle class="handle" cx={sx(x)} cy={sy(y)} r="4" />{/each}

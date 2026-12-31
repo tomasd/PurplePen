@@ -56,6 +56,7 @@
 
   /* Purple of the printed course. */
   --color-course: #a626a4;
+  --color-cross: #ff4600; /* as highlights in Purple Pen */
   --color-course-previous: var(--wa-color-neutral-30);
   --color-map-paper: #fff;
 

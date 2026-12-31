@@ -1,6 +1,5 @@
 <script>
   // Properties of what is selected while courses are being changed, or of the course.
-  import ControlDescription from './ControlDescription.svelte';
   import Field from './Field.svelte';
   import SymbolPicker from './SymbolPicker.svelte';
   import { controlLabel } from './lib/courses.js';
@@ -33,10 +32,7 @@
 {#if control}
   <section class="stack">
     {#if control.symbols}
-      <ControlDescription {control} symbols={event.symbols} />
-      <p>{control.text}</p>
-      <Field label="Kód" maxlength="3" value={control.code} save={code => edit({ op: 'changeCode', control: control.id, code })} />
-      {#key control.id}<SymbolPicker {control} {allSymbols} {edit} />{/key}
+      {#key control.id}<SymbolPicker {control} symbols={event.symbols} {allSymbols} {edit} />{/key}
     {:else if control.text}<p>{control.text}</p>{/if}
     {#if control.kind === 'CrossingPoint'}
       <Field label="Otočenie, stupne" type="number" value={control.angle ?? 0} save={angle => edit({ op: 'rotateControl', control: control.id, angle: Number(angle) })} />
